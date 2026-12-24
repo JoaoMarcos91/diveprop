@@ -3,6 +3,11 @@
 import * as THREE from 'three';
 import { fbm } from '../kit.js';
 import { V, smooth, scatter } from './common.js';
+import { Model, Path, spawnModel } from '../movers.js';
+import { cruise, dumpTruck, dustTrail } from '../vehicles.js';
+import { birds, people, smoke } from '../life.js';
+import { chase } from '../chase.js';
+import { tk } from '../i18n.js';
 
 const PIT_R = 150;     // raio da borda da cava
 const BENCH = 18;      // largura de cada degrau (face + piso)
@@ -117,15 +122,18 @@ export function buildQuarry(kit, settings) {
   truck(-60, 95, 0.6);
   truck(70, -60, 2.4);
   truck(P.x - 25, P.z - 30, 1.2);
-  // escavadeira na bancada
+  // escavadeira na bancada: gira e mexe a lança, carregando o caminhão parado
   {
-    const x = -95, z = -40, g = H(x, z);
+    const x = -95, z = -40, g = H(x, z), Y = '#d8a520';
     for (const sz of [-1.6, 1.6]) kit.box('black', x, g + 0.6, z + sz, 5.5, 1.2, 1.0);
-    kit.box('paintYellow', x, g + 2.0, z, 4.4, 1.6, 3.4);
-    kit.box('paintYellow', x + 1.2, g + 3.2, z - 1.0, 1.6, 1.6, 1.4);
-    kit.beam('paintYellow', V(x + 1.6, g + 2.6, z), V(x + 6.5, g + 6.5, z), 0.35, { square: true });
-    kit.beam('paintYellow', V(x + 6.5, g + 6.5, z), V(x + 9.5, g + 1.8, z), 0.28, { square: true });
-    kit.box('steel', x + 9.6, g + 1.2, z, 1.4, 1.2, 1.6);
+    const base = new Model();
+    base.box(Y, -0.4, 0.9, 0, 4.6, 1.6, 3.4).box(Y, 1.0, 2.2, -1.0, 1.6, 1.6, 1.4).box('#1f3038', 1.1, 2.4, -1.0, 1.65, 0.9, 1.3).box('#2a2a2c', -2.4, 1.0, 0, 0.8, 1.5, 3.3);
+    const arm = new Model();
+    arm.beam(Y, [0, 0, 0], [5, 4, 0], 0.36).beam(Y, [5, 4, 0], [7.8, -0.8, 0], 0.28).box('#55565a', 7.9, -1.4, 0, 1.4, 1.2, 1.6);
+    const o = spawnModel(kit, base.build()), ar = spawnModel(kit, arm.build(), { parent: o });
+    o.position.set(x, g + 1.2, z); ar.position.set(1.3, 1.2, 0.3);
+    kit.movers.add({ obj: o, boxes: [[2.6, 1.2, 1.7, -0.4, 1.1, 0]], update(dt, t) { o.rotation.y = Math.sin(t * 0.32) * 1.25; } });
+    kit.movers.add({ obj: ar, boxes: [[2.8, 0.4, 0.4, 2.6, 2.2, 0], [0.8, 0.7, 0.8, 7.9, -1.4, 0]], update(dt, t) { ar.rotation.z = -0.08 + Math.sin(t * 0.64 + 1) * 0.2; } });
   }
   // perfuratriz
   {
@@ -151,7 +159,7 @@ export function buildQuarry(kit, settings) {
     kit.box('lampOn', x - Math.cos(a) * 0.8, g + 9.6, z - Math.sin(a) * 0.8, 0.6, 0.3, 0.6, { collide: false });
   }
   const trees = [];
-  for (const p of scatter(R, Math.round(240 * veg), -370, -370, 370, 370, (x, z) => Math.hypot(x, z * 1.15) > pitR(x, z) + 35 && Math.hypot(x - P.x, z - P.z - 30) > 90 && TOWERS.every(([tx, tz]) => Math.hypot(x - tx, z - tz) > 42))) {
+  for (const p of scatter(R, Math.round(240 * veg), -370, -370, 370, 370, (x, z) => Math.hypot(x, z * 1.15) > pitR(x, z) + 42 && Math.hypot(x - P.x, z - P.z - 30) > 90 && TOWERS.every(([tx, tz]) => Math.hypot(x - tx, z - tz) > 42))) {
     trees.push({ ...p, s: 0.8 + R() * 0.7, type: R() < 0.55 ? 'pine' : R() < 0.7 ? 'oak' : 'bush' });
   }
   kit.trees(trees);
@@ -159,10 +167,38 @@ export function buildQuarry(kit, settings) {
     kit.grass(scatter(R, Math.round(2500 * veg), -260, -260, 260, 260, (x, z) => Math.hypot(x, z * 1.15) > pitR(x, z) + 25).map(p => ({ ...p, s: 0.5 + R() * 0.5 })), { dry: 0.7 });
   }
 
+  // ---------------------------------------------------------------- caminhões rodando na borda da cava
+  const rim = [];
+  for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2, x = Math.cos(a) * 187, z = Math.sin(a) * 163; rim.push(V(x, 0, z)); }
+  const rimPath = new Path(rim, { step: 2, y: H }), trucks = [];
+  for (let i = 0; i < 3; i++) {
+    const tr = cruise(kit, dumpTruck(i !== 1), { path: rimPath, speed: 9.5, offset: rimPath.length * i / 3 + 30, boxes: [[4.4, 1.5, 2.1, 0, 2.5, 0], [3.8, 0.6, 2.2, -1, 4.2, 0]], onMove: dustTrail(kit, { back: 4.5, width: 4.5, rate: 14, size: 2, color: [0.46, 0.36, 0.25], a: 0.4, near: 260 }) });
+    trucks.push(tr.position);
+    if (i === 0) kit.sounds.push({ pos: tr.position, kind: 'engine', level: 0.7, pitch: 0.12, slip: 0, range: 120 });
+  }
+  // detonação na bancada de tempos em tempos: coluna de poeira e estrondo
+  {
+    const bx = -20, bz = -92, by = H(bx, bz), boom = { pos: V(bx, by + 4, bz), kind: 'noise', level: 0, freq: 160, range: 420 };
+    kit.sounds.push(boom);
+    let next = 14, age = 99;
+    kit.updaters.push(dt => {
+      next -= dt; age += dt;
+      boom.level = age < 3.5 ? Math.exp(-age * 1.6) * 2.4 : 0;
+      if (next > 0) return;
+      next = 32; age = 0;
+      for (let i = 0; i < 70; i++) { const a = Math.random() * 6.283, v = Math.random() * 7, up = 5 + Math.random() * 17; kit.particles.emit({ x: bx + (Math.random() - 0.5) * 26, y: by + 0.5, z: bz + (Math.random() - 0.5) * 6, vx: Math.cos(a) * v, vy: up, vz: Math.sin(a) * v, life: 3 + Math.random() * 4, size: 2.4, grow: 2.2, r: 0.5, g: 0.41, b: 0.3, a: 0.55, drag: 1.1, gr: 0.6 }); }
+    });
+  }
+  smoke(kit, { x: P.x, y: gy + 13, z: P.z, rate: 5, size: 2, grow: 1.4, vy: 0.5, a: 0.2, color: [0.75, 0.7, 0.6] }); // pó do britador
+  people(kit, [[P.x + 40, P.z + 26], [P.x + 41.5, P.z + 27], [P.x - 16, P.z - 24], [-88, -52], [36, 122]].map(([x, z]) => ({ x, z })));
+  birds(kit, { x: 0, y: 32, z: 0, r: 55, n: 10, size: 1.8, speed: 8, color: '#2a2622', tip: '#0f0e0d', flap: 3 });
+  const goal = chase(settings, { key: 'quarry', targets: trucks, name: tk('CAMINHÃO'), near: 9, mid: 16, far: 28, lift: 3 });
+
   // pad de decolagem na borda, olhando para a cava
   const sx = 175, sz = -35, sg = H(sx, sz);
   kit.box('concrete', sx, sg + 0.02, sz, 2.4, 0.12, 2.4);
   return {
+    update: goal.update, onRespawn: goal.onRespawn,
     spawn: { pos: V(sx, sg + 0.25, sz), yaw: Math.atan2(sx, sz) },
     pilot: V(sx + 3, 0, sz - 3),
     orbit: 120,

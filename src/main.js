@@ -10,7 +10,7 @@ import { Renderer } from './render.js';
 import { AssetLib, displayColor } from './assets.js';
 import { Kit } from './kit.js';
 import { Drone } from './drone.js';
-import { createDroneModel, animateDroneModel } from './droneModel.js';
+import { createDroneModel, animateDroneModel, disposeDroneModel } from './droneModel.js';
 import { CameraRig } from './camera.js';
 import { GameAudio } from './audio.js';
 import { OSD } from './osd.js';
@@ -20,10 +20,12 @@ import { Cloud } from './cloud.js';
 import { t, setLang, resolveLang } from './i18n.js';
 import { SCENES } from './scenes/index.js';
 
-const MODES = ['acro', 'angle', 'horizon'];
-const MODE_LABEL = { acro: 'ACRO', angle: 'ANGLE', horizon: 'HORIZON' };
+const MODES = ['acro', 'angle', 'horizon', 'easy'];
+const MODE_LABEL = { acro: 'ACRO', angle: 'ANGLE', horizon: 'HORIZON', easy: 'FÁCIL' };
 const CAMS = ['fpv', 'chase', 'los'];
 const CAM_LABEL = { fpv: 'Câmera FPV', chase: 'Terceira pessoa', los: 'Linha de visada' };
+
+const _nav = new THREE.Vector3(), _navQ = new THREE.Quaternion();
 
 class Game {
   constructor() {
@@ -36,6 +38,15 @@ class Game {
     this.signalTimer = 0;
     this.shotRequest = null;
     this.stats = { frameMs: 0, physMs: 0, steps: 0 };
+    this.nav = null;   // próximo objetivo (portão, carro…) para a seta do OSD
+    this.wet = false;  // drone dentro d'água
+    /** Quanto da distância `from`→`to` está livre (câmera de terceira pessoa não entra na parede). */
+    this.camClear = (from, to) => {
+      const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, d = Math.hypot(dx, dy, dz);
+      if (d < 0.05) return 1;
+      const hit = this.world.castRay(new RAPIER.Ray(from, { x: dx / d, y: dy / d, z: dz / d }), d + 0.25, true, undefined, undefined, undefined, this.drone.body);
+      return hit ? Math.max(0.12, (hit.timeOfImpact - 0.25) / d) : 1;
+    };
   }
 
   async init() {
@@ -43,9 +54,13 @@ class Game {
     const canvas = document.getElementById('game');
     this.r = new Renderer(canvas, this.settings);
     this.r.renderer.info.autoReset = false;
+    // o celular pode tomar a placa de vídeo de volta (pouca memória, troca de app): sem isto a
+    // tela ficaria preta para sempre
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.pause(); if (confirm(t('A placa de vídeo parou de responder. Recarregar o jogo?'))) location.reload(); });
     this.camera = new THREE.PerspectiveCamera(90, innerWidth / innerHeight, 0.02, 1500);
     this.rig = new CameraRig(this.camera, this.settings);
     this.input = new Input(this.settings);
+    this.input.hover = () => (this.drone?.armed ? this.drone.hoverThrottle() : 0);
     this.haptics = new Haptics(this.settings, this.input);
     this.audio = new GameAudio(this.settings);
     this.osd = new OSD(document.getElementById('osd'), this.settings);
@@ -89,7 +104,11 @@ class Game {
     if (this.kit) this.kit.dispose();
     if (this.drone) this.drone = null;
     if (this.world) this.world.free();
-    if (this.sky) { this.sky.background?.dispose?.(); this.sky.env?.dispose?.(); }
+    if (this.sky) { this.sky.background?.dispose?.(); this.sky.envTarget?.dispose(); }
+    this.sun?.dispose(); // o mapa de sombras é da luz: sem isto cada cenário deixava um para trás
+    if (this.model) disposeDroneModel(this.model);
+    this.audio.setSources([]);
+    if (this.staleTextures) { this.lib.clearTextures(); this.staleTextures = false; }
 
     const g = this.settings.data.graphics;
     const w = this.settings.data.world;
@@ -103,12 +122,12 @@ class Game {
     scene.backgroundIntensity = sky.exposure;
     if (sky.env) { scene.environment = sky.env; scene.environmentIntensity = sky.exposure * 0.9; }
     // com PBR o mapa de ambiente já dá a luz difusa do céu; sem ele, a hemisférica faz esse papel
-    this.hemi = new THREE.HemisphereLight(sky.skyColor, sky.groundColor, g.pbr ? Math.PI * 0.2 : Math.PI * (def.ambient ?? 1));
+    this.hemi = new THREE.HemisphereLight(sky.skyColor, sky.groundColor, g.pbr && sky.env ? Math.PI * 0.2 : Math.PI * (def.ambient ?? 1));
     scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(sky.sunColor, sky.sunIntensity * (def.sunBoost ?? 1));
     this.sunDir = sky.sunDir.clone();
     scene.add(this.sun, this.sun.target);
-    const shadows = g.shadows > 0;
+    const shadows = g.shadows > 0 && def.shadows !== false;
     this.r.renderer.shadowMap.enabled = shadows;
     if (shadows) {
       this.sun.castShadow = true;
@@ -161,14 +180,27 @@ class Game {
     try { this.r.renderer.compile(scene, this.camera); } catch { /* opcional */ }
     this.settings.set('game.scene', def.id, { silent: true });
     this.lapInfo = null;
+    this.nav = null;
+    this.wet = false;
+    this.audio.setSources(kit.sounds);
     this.r.resetDynamic();
   }
 
   async startScene(id) {
+    if (this.state === 'loading') return; // dois toques no cartão não carregam dois cenários juntos
     this.audio.ensure();
     this.keepAwake(true);
     this.state = 'loading';
-    await this.loadScene(id);
+    try { await this.loadScene(id); } catch (e) {
+      this.loadError = String(e?.stack || e); // canal de testes
+      // um cenário com defeito não pode prender o jogo na tela de carregamento
+      console.error(e);
+      await this.loadScene(id === SCENES[0].id ? SCENES[1].id : SCENES[0].id);
+      this.state = 'menu';
+      this.ui.show('main', { push: false });
+      this.ui.toast(t('Não deu para abrir este cenário.'), 4000);
+      return;
+    }
     this.ui.hide();
     this.state = 'flying';
     this.osd.flash(t(this.sceneDef.name), 2.5, '#ffe27a');
@@ -178,7 +210,7 @@ class Game {
   }
 
   async reloadScene() {
-    this.lib.texCache.clear();
+    this.staleTextures = true; // filtro/qualidade mudou: descarta as texturas junto com o cenário velho
     const wasFlying = this.state === 'flying' || this.state === 'paused';
     this.state = 'loading';
     await this.loadScene(this.sceneDef.id);
@@ -293,12 +325,15 @@ class Game {
   respawn() {
     this.drone.respawn();
     this.rig.reset();
+    this.wet = false;
+    // throttle do teclado/toque fica onde estava: de volta ao zero, senão não dá para armar
+    this.input.resetThrottle();
     this.info.onRespawn?.();
   }
 
   toMainMenu() {
     this.keepAwake(false);
-    this.drone.respawn();
+    this.respawn();
     this.state = 'menu';
     this.ui.history = [];
     this.ui.show('main', { push: false });
@@ -321,6 +356,7 @@ class Game {
       this.world.timestep = 1 / this.settings.get('world.physicsHz');
       if (Math.abs(this.modelArm - this.settings.get('drone.armLength')) > 1e-4) {
         this.scene.remove(this.model);
+        disposeDroneModel(this.model);
         this.model = createDroneModel(this.settings.get('drone.armLength'));
         this.modelArm = this.settings.get('drone.armLength');
         this.scene.add(this.model);
@@ -364,7 +400,10 @@ class Game {
     this.osd.setVR(this.vrActive, camSet.vrScale, camSet.vrShift);
     this.touch.update();
     const sticks = input.poll(dt);
-    if (this.ui.isOpen()) this.ui.tick(dt, input);
+    if (this.ui.isOpen()) {
+      this.ui.tick(dt, input);
+      input.pressed.clear(); // o botão que fechou o menu não vale também no voo (Options despausava e pausava de novo)
+    }
 
     if (this.state === 'flying') {
       this.handleActions(sticks);
@@ -386,6 +425,7 @@ class Game {
       let steps = 0;
       const maxSteps = Math.ceil(0.05 / h);
       let tU = 0, tS = 0, tA = 0;
+      this.kit.animate(dt * w.timeScale, Math.min(maxSteps, Math.floor(this.acc / h)) * h, drone.position(new THREE.Vector3()));
       while (this.acc >= h && steps < maxSteps) {
         const a0 = performance.now();
         drone.update(h, sticks, input.held);
@@ -403,6 +443,7 @@ class Game {
       this.stats.steps = steps;
       this.afterPhysics(dt);
     } else if (this.state === 'menu') {
+      this.kit.animate(dt, 0, null);
       // câmera orbitando o spawn atrás do menu
       const p = this.info.spawn.pos;
       const a = this.time * 0.05;
@@ -415,13 +456,14 @@ class Game {
 
     if (this.state === 'flying' || this.state === 'paused') {
       this.syncModel();
-      this.rig.update(dt, drone, this.model, this.kit.heightAt, this.pilotPos, this.r.aspect);
+      this.rig.update(dt, drone, this.model, this.kit.heightAt, this.pilotPos, this.r.aspect, this.camClear);
     }
+    this.onCamera?.(this.camera); // canal de testes: câmera livre
     animateDroneModel(this.model, drone.motor, dt);
-    this.kit.update(dt);
+    if (this.state !== 'paused') this.kit.update(dt, this.camera.position);
     this.kit.cull(this.camera.position, this.settings.data.graphics.viewDistance);
     this.updateSun();
-    this.audio.update(drone, this.state !== 'flying');
+    this.audio.update(drone, this.state !== 'flying', this.camera);
     this.haptics.update(dt, drone, this.state === 'flying');
 
     // render
@@ -435,9 +477,10 @@ class Game {
     // tela, alguns Safari usam profundidade de 16 bits e a água "briga" com o fundo raso.
     this.scene.fog.color.copy(this.fogLinear);
     const vr = { scale: cam.vrScale, shift: cam.vrShift, distort: cam.vrDistort };
+    const cp = this.camera.position, wy = this.kit.waterAt(cp.x, cp.z, cp.y), under = wy != null && cp.y < wy ? 1 : 0;
     this.r.render(this.scene, this.camera, fpv
-      ? { active: true, fisheye: cam.fisheye, mode: fxMode, signal: this.signal, strength: cam.fxStrength, time: this.time, vignette: fxMode === 0 ? 0.15 : 0.4, vr }
-      : { active: true, fisheye: 0, mode: 0, signal: 1, strength: 0, time: this.time, vignette: 0, vr });
+      ? { active: true, fisheye: cam.fisheye, mode: fxMode, signal: this.signal, strength: cam.fxStrength, time: this.time, vignette: fxMode === 0 ? 0.15 : 0.4, under, vr }
+      : { active: true, fisheye: 0, mode: 0, signal: 1, strength: 0, time: this.time, vignette: 0, under, vr });
     this.stats.renderMs = performance.now() - tr;
     if (this.shotRequest) { const fn = this.shotRequest; this.shotRequest = null; fn(this.r.dom); }
 
@@ -447,11 +490,21 @@ class Game {
       drone: (this.state === 'flying') ? drone : null,
       fps: this.fps, renderScale: this.r.scale, sticks, throttle: sticks.throttle,
       speed: drone.speed(), alt: pos.y - this.kit.heightAt(pos.x, pos.z) - 0.05,
-      signal: this.signal, lap: this.lapInfo, turtle: drone.turtle,
+      signal: this.signal, lap: this.lapInfo, turtle: drone.turtle, nav: this.navInfo(),
     });
     this.stats.osdMs = performance.now() - to;
     this.r.dynamicResolution(dt);
     this.stats.frameMs = performance.now() - t0;
+  }
+
+  /** Seta para o próximo objetivo (portão, carro…): ângulo na tela e distância. */
+  navInfo() {
+    const p = this.nav;
+    if (!p || this.state !== 'flying') return null;
+    const v = _nav.copy(p).sub(this.camera.position);
+    const dist = v.length();
+    v.applyQuaternion(_navQ.copy(this.camera.quaternion).invert());
+    return { dist, angle: Math.atan2(v.x, v.z < 0 ? Math.max(-v.z, Math.abs(v.y)) : v.y || 1e-3), ahead: v.z < 0 && Math.hypot(v.x, v.y) < -v.z * 0.5 };
   }
 
   handleActions(sticks) {
@@ -461,6 +514,11 @@ class Game {
       switch (a) {
         case 'pause': this.pause(); return;
         case 'arm':
+          // primeira visita voando no teclado: Acro sem stick analógico é cruel, começa no Fácil
+          if (s.firstRun && !this.kbTip && input.lastSource === 'keyboard' && !drone.armed) {
+            this.kbTip = true;
+            if (s.get('fc.mode') === 'acro') { s.set('fc.mode', 'easy'); this.ui.toast(t('Teclado: comecei no modo FÁCIL, que segura a altura sozinho. Tecla M troca o modo.'), 6000); }
+          }
           // chave mantida (rádio): ligar = armar; teclado sempre alterna
           if (s.data.input.armSwitch && !input.keyActions.has('arm')) { if (!drone.armed) drone.tryArm(sticks.throttle); }
           else drone.tryArm(sticks.throttle);
@@ -477,7 +535,7 @@ class Game {
         case 'mode': {
           const m = MODES[(MODES.indexOf(s.get('fc.mode')) + 1) % MODES.length];
           s.set('fc.mode', m);
-          this.osd.flash(MODE_LABEL[m], 1.2);
+          this.osd.flash(t(MODE_LABEL[m]), 1.2);
           break;
         }
         case 'tiltUp': s.set('camera.uptilt', Math.min(70, s.get('camera.uptilt') + 5)); this.osd.flash(t('Câmera {deg}°', { deg: s.get('camera.uptilt') }), 0.8); break;
@@ -496,6 +554,7 @@ class Game {
     const hit = this.world.castRay(ray, 50, true, undefined, undefined, undefined, drone.body);
     drone.groundDist = hit ? hit.timeOfImpact : 50;
     drone.updateWind(dt, this.time);
+    this.checkWater(dt, pos);
 
     // sinal de vídeo: distância + obstáculos entre piloto e drone
     this.signalTimer -= dt;
@@ -517,7 +576,7 @@ class Game {
         }
         best = Math.max(best, THREE.MathUtils.clamp(1 - Math.pow(dist / range, 2) - blocked, 0, 1));
       }
-      this.signalTarget = best;
+      this.signalTarget = this.wet ? 0 : best; // debaixo d'água o vídeo morre na hora
     }
     this.signal += ((this.signalTarget ?? 1) - this.signal) * Math.min(1, dt * 4);
 
@@ -527,7 +586,9 @@ class Game {
       if (ev === 'arm') { this.osd.flash(t('ARMADO'), 1, '#7dff7a'); this.audio.beep(2000, 0.07, 2); this.haptics.tick('arm'); }
       else if (ev === 'disarm') { this.osd.flash(t('DESARMADO'), 1, '#ffd24a'); this.audio.beep(1200, 0.12, 1); this.haptics.tick('disarm'); }
       else if (ev === 'armBlocked') { this.osd.flash(t('Abaixe o throttle para armar'), 1.5, '#ffd24a'); this.audio.beep(600, 0.15, 1); }
+      else if (ev === 'righted') { this.osd.flash(t('DESVIRADO! {btn} para armar', { btn: this.actionLabel('arm', t('Espaço')) }), 2.5, '#7dff7a'); this.haptics.tick('arm'); }
       else if (ev === 'crash') {
+        if (this.wet) continue; // a queda na água tem aviso e som próprios
         this.audio.crash(drone.lastImpact);
         this.haptics.crash();
         const mode = this.settings.get('world.crashMode');
@@ -542,7 +603,32 @@ class Game {
     // queda para fora do mapa
     if (pos.y < -50) this.respawn();
 
-    if (this.info.update) this.lapInfo = this.info.update(dt, drone, pos, this) || null;
+    if (this.info.update && this.settings.data.game.goals !== false) this.lapInfo = this.info.update(dt, drone, pos, this) || null;
+    else { this.lapInfo = null; this.nav = null; }
+  }
+
+  /** Cair na água: motores morrem, o drone boia devagar e o vídeo some até o reset. */
+  checkWater(dt, pos) {
+    const drone = this.drone, y = this.kit.waterAt(pos.x, pos.z, pos.y);
+    if (y == null || pos.y > y - 0.03 || this.settings.get('world.crashMode') === 'none') {
+      if (this.wet && (y == null || pos.y > y + 0.5)) this.wet = false;
+      return;
+    }
+    if (!this.wet) {
+      const v = drone.speed();
+      this.wet = true;
+      this.signalTimer = 0;
+      drone.crash(v);
+      this.kit.particles?.splash(pos.x, y, pos.z, Math.min(2.2, 0.6 + v * 0.09));
+      this.audio.splash(Math.min(1, 0.3 + v / 25));
+      this.haptics.crash();
+      this.osd.flash(t('CAIU NA ÁGUA! {btn} para resetar', { btn: this.actionLabel('reset', 'R') }), 3, '#6fd3ff');
+    }
+    // arrasto forte da água + leve empuxo: afunda um pouco e fica boiando perto da superfície
+    const v = drone.body.linvel(), k = Math.exp(-dt * 5), up = (y - 0.15 - pos.y) * 2.5;
+    drone.body.setLinvel({ x: v.x * k, y: v.y * k + up * (1 - k), z: v.z * k }, true);
+    const w = drone.body.angvel();
+    drone.body.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true);
   }
 
   updateSun() {

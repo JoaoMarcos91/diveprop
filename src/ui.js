@@ -59,6 +59,27 @@ export class UI {
       this.action(el.dataset.act);
     });
     this.settings.onChange((path) => this.onSettingChanged(path));
+    game.input.menuOpen = () => this.isOpen();
+    addEventListener('keydown', e => this.onKey(e));
+  }
+
+  /** Teclado nos menus: setas navegam, Enter/Espaço ativam (nativo), Esc volta ou continua o voo. */
+  onKey(e) {
+    if (!this.current || this.current === 'loading' || e.metaKey || e.ctrlKey || e.altKey) return;
+    const el = e.target, tag = el?.tagName;
+    const typing = tag === 'TEXTAREA' || (tag === 'INPUT' && !/range|checkbox/.test(el.type));
+    if (e.code === 'Escape' || (e.code === 'KeyP' && this.current === 'pause')) {
+      if (e.repeat) return; // segurar Esc não fica pausando e despausando
+      e.preventDefault();
+      if (typing) return el.blur();
+      if (this.current !== 'main') this.back();
+      return;
+    }
+    if (typing) return;
+    const nav = { ArrowUp: 12, ArrowDown: 13, ArrowLeft: 14, ArrowRight: 15 }[e.code];
+    if (nav == null || (nav >= 14 && (tag === 'SELECT' || el.type === 'range'))) return;
+    e.preventDefault();
+    this.gamepadNav([nav]);
   }
 
   /** Troca de idioma: refaz as telas e volta para a que estava aberta. */
@@ -119,7 +140,7 @@ export class UI {
             <li>${t('<b>Stick direito</b> ↕ pitch · ↔ roll')}</li>
             <li>${t('<b>R1 / RB</b> armar / desarmar (throttle embaixo)')}</li>
             <li>${t('<b>△ / Y</b> resetar drone · <b>□ / X</b> trocar câmera')}</li>
-            <li>${t('<b>L1 / LB</b> modo de voo (Acro / Angle / Horizon)')}</li>
+            <li>${t('<b>L1 / LB</b> modo de voo (Acro / Angle / Horizon / Fácil)')}</li>
             <li>${t('<b>✕ / A segurado</b> turtle mode (desvirar)')}</li>
             <li>${t('<b>D-pad ↑↓</b> ângulo da câmera · <b>←→</b> FOV')}</li>
             <li>${t('<b>Options / Menu</b> pausa · nos menus: D-pad + ✕/A e ○/B')}</li>
@@ -138,12 +159,12 @@ export class UI {
             <li>${t('<b>[ ]</b> ângulo da câmera · <b>, .</b> FOV')}</li>
           </ul>
           <h3>${te('Celular e tablet (toque)')}</h3><ul>
-            <li>${t('<b>Stick esquerdo</b> ↕ throttle (fica onde você soltar) · ↔ yaw')}</li>
+            <li>${t('<b>Stick esquerdo</b> ↕ throttle (fica onde você soltar; no Fácil volta ao meio e para) · ↔ yaw')}</li>
             <li>${t('<b>Stick direito</b> ↕ pitch · ↔ roll')}</li>
-            <li>${t('<b>ARMAR</b> com o throttle embaixo · <b>MODO</b> Acro/Angle/Horizon · <b>CÂM</b> câmera · <b>RESET</b> · <b>☰ Menu</b> pausa')}</li>
+            <li>${t('<b>ARMAR</b> com o throttle embaixo (no Fácil, em qualquer posição) · <b>MODO</b> de voo · <b>CÂM</b> câmera · <b>RESET</b> · <b>☰ Menu</b> pausa')}</li>
             <li>${te('Jogue com o celular deitado. No Android, "Adicionar à tela inicial" abre em tela cheia')}</li>
             <li>${t('<b>Óculos VR</b>: no menu de pausa, ligue "Óculos VR", conecte o controle por Bluetooth e coloque o celular na VR box. Ajuste tamanho e distância das imagens em Configurações → Câmera')}</li>
-          </ul><p class="hint">${t('Dica: comece em <b>Angle</b> (L1, M ou MODO) se nunca voou FPV. Em <b>Acro</b> o drone não se nivela sozinho — é assim que drones reais de freestyle voam.')}</p></div>
+          </ul><p class="hint">${t('Dica: se nunca voou FPV, comece no <b>Fácil</b> (L1, M ou MODO até aparecer FÁCIL): solte os sticks e o drone para no ar. Depois passe para o <b>Angle</b> e, por fim, o <b>Acro</b>, em que o drone não se nivela sozinho — é assim que drones reais de freestyle voam.')}</p></div>
         </div>
         <div class="bar"><button data-act="back" class="primary">${te('Voltar')}</button></div>
       </div>

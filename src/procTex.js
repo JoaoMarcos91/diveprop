@@ -261,3 +261,47 @@ export function waterfallTexture(seed = 8) {
   }
   return toTexture(c);
 }
+
+/** Fachada à noite: 8 × 8 janelas; userData.glow = mapa só com as luzes acesas (vira emissiveMap). */
+export function nightFacadeTexture(seed, { lit = 0.4, wall = '#1a1c26', hues = [[42, 85], [200, 60]], strip = null } = {}) {
+  const S = 512, C = S / 8, c = canvas(S, S), g = c.getContext('2d'), e = canvas(S, S), q = e.getContext('2d'), r = rng(seed);
+  g.fillStyle = wall; g.fillRect(0, 0, S, S); q.fillStyle = '#000'; q.fillRect(0, 0, S, S);
+  for (let y = 0; y < 8; y++) {
+    const rowOn = r() < 0.14; // andar inteiro aceso (escritório)
+    for (let x = 0; x < 8; x++) {
+      const px = x * C + 8, py = y * C + 14, w = C - 16, h = C - 26, on = rowOn || r() < lit;
+      g.fillStyle = '#0b0d14'; g.fillRect(px, py, w, h);
+      if (!on) { g.fillStyle = 'rgba(120,140,200,0.10)'; g.fillRect(px, py, w, h * 0.3); continue; }
+      const [hu, sa] = hues[Math.floor(r() * hues.length)], l = 34 + r() * 34;
+      for (const k of [g, q]) {
+        const grd = k.createLinearGradient(0, py, 0, py + h);
+        grd.addColorStop(0, `hsl(${hu},${sa}%,${l}%)`); grd.addColorStop(1, `hsl(${hu},${sa}%,${l * 0.55}%)`);
+        k.fillStyle = grd; k.fillRect(px, py, w, h);
+        if (r() < 0.5) { k.fillStyle = 'rgba(0,0,0,0.55)'; k.fillRect(px + r() * w * 0.6, py + h * 0.35, w * 0.22, h * 0.65); }
+      }
+    }
+  }
+  if (strip) for (const k of [g, q]) { k.fillStyle = strip; k.fillRect(0, 0, 5, S); k.fillRect(S / 2 - 2, 0, 5, S); }
+  const t = toTexture(c), t2 = toTexture(e);
+  t.userData.glow = t2;
+  return t;
+}
+
+/** Folha de letreiros de neon: 4 × 8 células de 256 × 128. Devolve { tex, uv(i) → [u0, v0, u1, v1] }. */
+export function neonSigns(list) {
+  const c = canvas(1024, 1024), g = c.getContext('2d');
+  g.fillStyle = '#07060c'; g.fillRect(0, 0, 1024, 1024);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  list.forEach(([text, color, color2], i) => {
+    const x = (i % 4) * 256, y = Math.floor(i / 4) * 128;
+    g.strokeStyle = color2 || color; g.lineWidth = 5; g.shadowColor = g.strokeStyle; g.shadowBlur = 16;
+    g.strokeRect(x + 14, y + 14, 228, 100);
+    let size = 66;
+    do { g.font = `900 ${size}px "Arial Black", "Hiragino Sans", "Noto Sans JP", Impact, sans-serif`; size -= 3; } while (g.measureText(text).width > 196 && size > 16);
+    g.shadowColor = color; g.shadowBlur = 20; g.fillStyle = color; g.fillText(text, x + 128, y + 68);
+    g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,0.75)'; g.save(); g.beginPath(); g.rect(x + 20, y + 20, 216, 88); g.clip(); g.globalAlpha = 0.55; g.fillText(text, x + 128, y + 67); g.restore();
+  });
+  const tex = toTexture(c);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return { tex, uv: i => { const x = (i % 4) / 4, y = 1 - (Math.floor(i / 4) + 1) / 8; return [x + 0.004, y + 0.004, x + 0.246, y + 0.121]; } };
+}

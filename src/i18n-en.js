@@ -50,7 +50,8 @@ export default {
   '<b>Stick direito</b> ↕ pitch · ↔ roll': '<b>Right stick</b> ↕ pitch · ↔ roll',
   '<b>R1 / RB</b> armar / desarmar (throttle embaixo)': '<b>R1 / RB</b> arm / disarm (throttle down)',
   '<b>△ / Y</b> resetar drone · <b>□ / X</b> trocar câmera': '<b>△ / Y</b> reset drone · <b>□ / X</b> switch camera',
-  '<b>L1 / LB</b> modo de voo (Acro / Angle / Horizon)': '<b>L1 / LB</b> flight mode (Acro / Angle / Horizon)',
+  '<b>L1 / LB</b> modo de voo (Acro / Angle / Horizon / Fácil)':
+    '<b>L1 / LB</b> flight mode (Acro / Angle / Horizon / Easy)',
   '<b>✕ / A segurado</b> turtle mode (desvirar)': '<b>Hold ✕ / A</b> turtle mode (flip over)',
   '<b>D-pad ↑↓</b> ângulo da câmera · <b>←→</b> FOV': '<b>D-pad ↑↓</b> camera angle · <b>←→</b> FOV',
   '<b>Options / Menu</b> pausa · nos menus: D-pad + ✕/A e ○/B': '<b>Options / Menu</b> pause · in menus: D-pad + ✕/A and ○/B',
@@ -67,11 +68,13 @@ export default {
   '<b>M</b> modo · <b>T</b> turtle · <b>Esc</b> pausa': '<b>M</b> mode · <b>T</b> turtle · <b>Esc</b> pause',
   '<b>[ ]</b> ângulo da câmera · <b>, .</b> FOV': '<b>[ ]</b> camera angle · <b>, .</b> FOV',
   'Celular e tablet (toque)': 'Phone and tablet (touch)',
-  '<b>Stick esquerdo</b> ↕ throttle (fica onde você soltar) · ↔ yaw': '<b>Left stick</b> ↕ throttle (stays where you let go) · ↔ yaw',
-  '<b>ARMAR</b> com o throttle embaixo · <b>MODO</b> Acro/Angle/Horizon · <b>CÂM</b> câmera · <b>RESET</b> · <b>☰ Menu</b> pausa': '<b>ARM</b> with throttle down · <b>MODE</b> Acro/Angle/Horizon · <b>CAM</b> camera · <b>RESET</b> · <b>☰ Menu</b> pause',
+  '<b>Stick esquerdo</b> ↕ throttle (fica onde você soltar; no Fácil volta ao meio e para) · ↔ yaw':
+    '<b>Left stick</b> ↕ throttle (stays where you release it; in Easy it recenters and hovers) · ↔ yaw',
+  '<b>ARMAR</b> com o throttle embaixo (no Fácil, em qualquer posição) · <b>MODO</b> de voo · <b>CÂM</b> câmera · <b>RESET</b> · <b>☰ Menu</b> pausa':
+    '<b>ARM</b> with throttle down (any position in Easy) · <b>MODE</b> flight mode · <b>CAM</b> camera · <b>RESET</b> · <b>☰ Menu</b> pause',
   'Jogue com o celular deitado. No Android, "Adicionar à tela inicial" abre em tela cheia': 'Hold the phone sideways. On Android, "Add to Home screen" opens it fullscreen',
-  'Dica: comece em <b>Angle</b> (L1, M ou MODO) se nunca voou FPV. Em <b>Acro</b> o drone não se nivela sozinho — é assim que drones reais de freestyle voam.':
-    'Tip: start in <b>Angle</b> (L1, M or MODE) if you have never flown FPV. In <b>Acro</b> the drone does not level itself — that is how real freestyle drones fly.',
+  'Dica: se nunca voou FPV, comece no <b>Fácil</b> (L1, M ou MODO até aparecer FÁCIL): solte os sticks e o drone para no ar. Depois passe para o <b>Angle</b> e, por fim, o <b>Acro</b>, em que o drone não se nivela sozinho — é assim que drones reais de freestyle voam.':
+    'Tip: if you have never flown FPV, start in <b>Easy</b> (L1, M or MODE until EASY appears): let go of the sticks and the drone stops in the air. Then move on to <b>Angle</b> and finally <b>Acro</b>, where the drone does not level itself — that is how real freestyle drones fly.',
 
   // ---------------------------------------------------------------- jogo (main.js)
   'Iniciando…': 'Starting…',
@@ -380,32 +383,32 @@ export default {
 
   // ---------------------------------------------------------------- cenários
   'Campos e Árvores': 'Fields and Trees',
-  'Fazenda com celeiro vazado, sebes, floresta de pinheiros, estrada de terra, fios de alta tensão e um lago.':
-    'Farm with an open barn, hedges, pine forest, dirt road, power lines and a lake.',
+  'Fazenda com celeiro vazado, vacas, floresta de pinheiros, fios de alta tensão e um lago. Um carro de rali levanta poeira na estrada de terra: siga-o!':
+    'Farm with an open barn, cows, pine forest, power lines and a pond. A rally car kicks up dust on the dirt road: follow it!',
   'Freestyle · aberto': 'Freestyle · open',
   'Fábrica Abandonada': 'Abandoned Factory',
   'Galpão de tijolos com janelas quebradas e telhado furado, mezanino, contêineres, tanques e uma chaminé oca de 50 m: mergulhe por dentro e saia pela porta.':
     'Brick warehouse with broken windows and a holed roof, mezzanine, containers, tanks and a hollow 50 m chimney: dive down inside it and fly out the door.',
   'Bando · técnico': 'Bando · technical',
   'Prédio Inacabado': 'Unfinished Building',
-  'Esqueleto de concreto de 12 andares, andaime, guindaste de 56 m e prédios vizinhos. Feito para dives.':
-    '12-story concrete skeleton, scaffolding, a 56 m crane and neighboring buildings. Made for dives.',
+  'Esqueleto de concreto de 12 andares, andaime, guindaste de 56 m girando, trânsito nas ruas e um helicóptero para perseguir. Feito para dives.':
+    'Concrete skeleton of 12 floors, scaffolding, a 56 m crane swinging its load, street traffic and a helicopter to chase. Made for dives.',
   'Dive · urbano': 'Dive · urban',
   'Pista de Corrida': 'Race Track',
-  'Circuito com 10 portões (um elevado e um dive gate), cronômetro de volta e melhor volta salva.':
-    'Circuit with 10 gates (one raised and a dive gate), lap timer and saved best lap.',
+  'Circuito com 10 portões (um elevado e um dive gate), cronômetro, melhor volta salva, arquibancadas e um drone rival no ritmo do seu recorde.':
+    'Circuit with 10 gates (one elevated and one dive gate), lap timer, saved best lap, grandstands and a rival drone flying at your record pace.',
   'Corrida · cronometrado': 'Racing · timed',
   'Praia': 'Beach',
-  'Enseada com mar, coqueiros, píer de madeira para voar entre os pilares, farol num rochedo e barcos ancorados.':
-    'Cove with sea, palm trees, a wooden pier to fly between the pillars, a lighthouse on a rock and anchored boats.',
+  'Um carro faz drift na areia com plateia em volta! E mais: píer de madeira para voar entre os pilares, farol num rochedo, jet skis, lancha com banana boat e coqueiros.':
+    'A car drifts on the sand with a crowd around it! Plus a wooden pier to fly between the pillars, a lighthouse on the rocks, jet skis, a banana boat and palm trees.',
   'Freestyle · litoral': 'Freestyle · coast',
   'Vale nas Montanhas': 'Mountain Valley',
-  'Montanhas de até 400 m (plataforma com repetidora de vídeo no pico, para dives longos), rio, cachoeira caindo num lago, ponte alta e floresta de pinheiros.':
-    'Mountains up to 400 m (summit pad with a video repeater, for long dives), river, waterfall into a lake, a high bridge and pine forest.',
+  'Montanhas de até 400 m (plataforma com repetidora de vídeo no pico, para dives longos), cachoeira caindo num lago, ponte alta com carros e uma lancha no rio para perseguir.':
+    'Mountains up to 400 m (platform with a video repeater on the summit, for long dives), a waterfall into a lake, a high bridge with cars and a speedboat on the river to chase.',
   'Mountain surfing · natureza': 'Mountain surfing · nature',
   'Pedreira': 'Quarry',
-  'Cava em bancadas com lago no fundo, duas torres de resfriamento ocas de 90 m (entre por baixo e saia pelo topo), britador e esteiras.':
-    'Benched pit with a lake at the bottom, two hollow 90 m cooling towers (fly in at the base and out the top), crusher and conveyors.',
+  'Cava em bancadas com lago no fundo, duas torres de resfriamento ocas de 90 m (entre por baixo e saia pelo topo), caminhões rodando, escavadeira e detonações.':
+    'Terraced pit with a lake at the bottom, two hollow 90 m cooling towers (enter from below, exit at the top), working trucks, an excavator and blasts.',
   'Bando · industrial': 'Bando · industrial',
   'Usina Abandonada': 'Abandoned Power Plant',
   'Termelétrica desativada com duas chaminés ocas de 85 e 100 m, torre de escada de 20 andares com poço aberto para ladder dive, galeria da esteira para voar por dentro e salão das turbinas.':
@@ -522,4 +525,36 @@ export default {
   'Celular/tablet': 'Phone/tablet',
   'toques': 'touch points',
   'Navegador': 'Browser',
+  'CARRO': 'CAR',
+  'RECORDE DE PERSEGUIÇÃO: {p} pts': 'CHASE RECORD: {p} pts',
+  'Perseguição: {p} pts em {s} s': 'Chase: {p} pts in {s} s',
+  'PERSEGUIÇÃO!': 'CHASE!',
+  '  · RECORDE {p}': '  · BEST {p}',
+  'PERSEGUIÇÃO {p}  ×{m} · {d} m': 'CHASE {p}  ×{m} · {d} m',
+  'SIGA: {name} · {d} m': 'FOLLOW: {name} · {d} m',
+  'A placa de vídeo parou de responder. Recarregar o jogo?': 'The graphics card stopped responding. Reload the game?',
+  'Não deu para abrir este cenário.': 'Could not open this scenario.',
+  'Teclado: comecei no modo FÁCIL, que segura a altura sozinho. Tecla M troca o modo.': 'Keyboard: started in EASY mode, which holds altitude for you. Press M to change mode.',
+  'DESVIRADO! {btn} para armar': 'FLIPPED BACK! {btn} to arm',
+  'CAIU NA ÁGUA! {btn} para resetar': 'IN THE WATER! {btn} to reset',
+  'FÁCIL': 'EASY',
+  'TREM': 'TRAIN',
+  'CARRO DE RALI': 'RALLY CAR',
+  'AEROTÁXI': 'AIR TAXI',
+  'CAMINHÃO': 'TRUCK',
+  'HELICÓPTERO': 'HELICOPTER',
+  'LANCHA': 'SPEEDBOAT',
+  'Fácil: o drone segura a altura e freia sozinho quando você solta os sticks — bom para começar. Angle: nivela sozinho, mas o throttle é seu. Acro: controle total, como os drones de freestyle.': 'Easy: the drone holds altitude and brakes by itself when you release the sticks — good for starting out. Angle: self-levels, but the throttle is yours. Acro: full control, like freestyle drones.',
+  'Fácil (segura a altura)': 'Easy (holds altitude)',
+  'Sons do cenário (carros, trem, cachoeira…)': 'Scenario sounds (cars, train, waterfall…)',
+  'Objetivos na tela (portões, perseguição, seta)': 'On-screen goals (gates, chase, arrow)',
+  'Cidade Neon': 'Neon City',
+  'Metrópole à noite: arranha-céus acesos, letreiros, monotrilho, roda-gigante, passarelas entre torres e um prédio oco de 86 m para mergulhar. Persiga o aerotáxi!': 'Metropolis at night: lit skyscrapers, neon signs, monorail, Ferris wheel, skybridges between towers and a hollow 86 m building to dive into. Chase the air taxi!',
+  'Freestyle · noturno': 'Freestyle · night',
+  'Cânion': 'Canyon',
+  'Desfiladeiro de rocha vermelha com arcos naturais, agulhas de pedra e rio no fundo. Um trem a vapor cruza duas pontes de madeira: siga-o e atravesse os vagões abertos.': 'Red rock gorge with natural arches, stone spires and a river below. A steam train crosses two wooden trestles: follow it and fly through the open boxcars.',
+  'Freestyle · perseguição': 'Freestyle · chase',
+  'Pista de Drift': 'Drift Track',
+  'Autódromo com três carros de drift em fila, fumaça, arquibancadas cheias, boxes e uma passarela. Cole na traseira deles para somar pontos.': 'Racetrack with three drift cars in a train, smoke, packed grandstands, pit garages and a footbridge. Stick to their tail to score points.',
+  'Perseguição · autódromo': 'Chase · racetrack',
 };

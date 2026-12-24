@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { fbm } from '../kit.js';
 import { V, smooth, scatter } from './common.js';
 import { buildRaceTrack } from './raceTrack.js';
+import { people, birds, balloon, flags as waving } from '../life.js';
 
 // x, z, altura da base, largura interna, altura interna, cor
 // portões grandes (3,3 × 3 m): mais fáceis de passar em alta velocidade
@@ -33,14 +34,14 @@ export function buildRace(kit, settings) {
   kit.terrain({
     size: 900, res: 150, height,
     splat: (x, z) => Math.max(0, fbm(x / 18, z / 18, 3, 6) - 0.32) * 1.6,
-    tint: (x, z) => 0.92 + 0.12 * Math.sin(x * 0.35) * smooth(150, 0, Math.hypot(x, z)) * 0 + 0.18 * fbm(x / 70, z / 70, 2, 8),
+    tint: (x, z) => 0.92 + 0.10 * Math.sign(Math.sin(x * 0.26)) * smooth(150, 90, Math.hypot(x, z)) * 0.6 + 0.18 * fbm(x / 70, z / 70, 2, 8),
     texA: 'grass', texB: 'dirt',
   });
   const H = kit.heightAt;
 
   const track = buildRaceTrack(kit, settings, {
     gates: GATES.map(([x, z, base, w, h, mat, extra]) => ({ x, z, base, w, h, mat, ...extra })),
-    seq: SEQ, key: 'race', groundAt: H, pad: PAD,
+    seq: SEQ, key: 'race', groundAt: H, pad: PAD, rival: { par: 34, scale: 2.6 },
   });
   const gates = track.gates;
 
@@ -68,7 +69,30 @@ export function buildRace(kit, settings) {
     kit.box(c, x, gy + 2.5, z, 3, 0.15, 3);
     kit.box('wood', x, gy + 0.8, z, 1.8, 0.06, 0.8);
   }
-  for (let r = 0; r < 4; r++) kit.box('wood', 14, H(14, 34) + 0.3 + r * 0.45, 34 + r * 0.8, 10, 0.12, 0.7);
+  // arquibancadas cheias: ao lado da largada e na curva dos fundos
+  const crowd = [];
+  const stand = (x, z, ry, w, rows) => {
+    const gy = H(x, z), c = Math.cos(ry), s = Math.sin(ry);
+    for (let r = 0; r < rows; r++) {
+      const d = r * 0.85, y = gy + 0.35 + r * 0.48;
+      kit.box('wood', x + s * d, y, z + c * d, w, 0.12, 0.8, { ry });
+      for (const e of [-w / 2 + 0.3, 0, w / 2 - 0.3]) kit.box('steel', x + c * e + s * d, (y + gy) / 2, z - s * e + c * d, 0.08, y - gy, 0.08, { collide: false });
+      for (let i = 0; i < w / 0.75; i++) if (R() < 0.72) { const e = -w / 2 + 0.4 + i * 0.75; crowd.push({ x: x + c * e + s * d, y: y + 0.06, z: z - s * e + c * d, ry: ry + Math.PI / 2 + (R() - 0.5) * 0.5 }); }
+    }
+    kit.box('canvasBlue', x + s * (rows * 0.85 + 0.2), gy + rows * 0.48 + 1.1, z + c * (rows * 0.85 + 0.2), w, 1.5, 0.06, { ry });
+  };
+  stand(14, 34, 0, 12, 4);
+  stand(-52, 78, 0.35, 16, 5);
+  stand(104, 18, Math.PI / 2, 16, 5);
+  people(kit, crowd, { jump: 0.2, collide: false, shadow: false, lite: true });
+  waving(kit, [[14, 40, '#d8433a', '#f4f4f0'], [-52, 86, '#2f6fb0', '#f4f4f0'], [112, 18, '#e8b22a', '#1b1b1d'], [-6, 21, '#1b1b1d', '#f4f4f0'], [6, 21, '#1b1b1d', '#f4f4f0']].map(([x, z, color, color2]) => {
+    const gy = H(x, z), h = 7.5;
+    kit.cyl('steel', x, gy + h / 2, z, 0.05, 0.07, h, { seg: 6 });
+    return { x, y: gy + h, z, w: 2.6, h: 1.5, color, color2, ry: 0.5 };
+  }));
+  balloon(kit, { x: -90, y: 62, z: -120, colors: ['#e8541e', '#f4f4f0', '#1b1b1d'] });
+  balloon(kit, { x: 150, y: 48, z: -90, colors: ['#2f6fb0', '#e8b22a'], r: 6 });
+  birds(kit, { x: 20, y: 30, z: -20, r: 40, n: 12, color: '#2c2c30', tip: '#17171a' });
 
   // ---------------------------------------------------------------- vegetação
   const trees = [];

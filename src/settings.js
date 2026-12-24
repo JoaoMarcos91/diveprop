@@ -135,8 +135,8 @@ export const DEFAULTS = {
     preset: 'medium', ...stripLabel(GRAPHICS_PRESETS.medium),
     dynamicRes: true, targetFps: 50, fpsCap: 0, showFps: true, fog: true,
   },
-  audio: { volume: 0.5, motor: true, wind: true },
-  game: { osd: true, showSticks: true, scene: 'fields', bestLaps: {}, lang: 'auto' },
+  audio: { volume: 0.5, motor: true, wind: true, scene: true },
+  game: { osd: true, showSticks: true, goals: true, scene: 'fields', bestLaps: {}, bestChase: {}, lang: 'auto' },
   presets: [], // presets do jogador: [{ name, savedAt, data: { drone, battery, rates, fc, camera } }]
 };
 
@@ -263,7 +263,7 @@ export const SCHEMA = [
   ] },
   { tab: 'Controladora', id: 'fc', groups: [
     { title: 'Modo de voo', fields: [
-      { path: 'fc.mode', label: 'Modo', type: 'select', options: { acro: 'Acro (rate)', angle: 'Angle (auto-nivelado)', horizon: 'Horizon (misto)' } },
+      { path: 'fc.mode', label: 'Modo', type: 'select', options: { acro: 'Acro (rate)', angle: 'Angle (auto-nivelado)', horizon: 'Horizon (misto)', easy: 'Fácil (segura a altura)' }, help: 'Fácil: o drone segura a altura e freia sozinho quando você solta os sticks — bom para começar. Angle: nivela sozinho, mas o throttle é seu. Acro: controle total, como os drones de freestyle.' },
       { path: 'fc.airmode', label: 'Airmode', type: 'toggle', help: 'Mantém autoridade de controle com throttle zerado (essencial para freestyle).' },
       { path: 'fc.motorIdle', label: 'Idle do motor', type: 'range', min: 0, max: 0.15, step: 0.005, ...pct },
       { path: 'fc.angleLimit', label: 'Ângulo máx. (Angle)', type: 'range', min: 10, max: 85, step: 1, unit: '°' },
@@ -337,11 +337,13 @@ export const SCHEMA = [
       { path: 'audio.volume', label: 'Volume', type: 'range', min: 0, max: 1, step: 0.01, ...pct },
       { path: 'audio.motor', label: 'Som dos motores', type: 'toggle' },
       { path: 'audio.wind', label: 'Som do vento', type: 'toggle' },
+      { path: 'audio.scene', label: 'Sons do cenário (carros, trem, cachoeira…)', type: 'toggle' },
     ] },
     { title: 'Interface', fields: [
       { path: 'game.lang', label: 'Idioma / Language', type: 'select', options: { auto: 'Automático (idioma do navegador)', pt: 'Português', en: 'English' } },
       { path: 'game.osd', label: 'OSD (informações na tela)', type: 'toggle' },
       { path: 'game.showSticks', label: 'Mostrar posição dos sticks', type: 'toggle' },
+      { path: 'game.goals', label: 'Objetivos na tela (portões, perseguição, seta)', type: 'toggle' },
     ] },
     { title: 'Dados', custom: 'dataTools' },
   ] },
@@ -393,12 +395,12 @@ export class Settings {
   }
 
   /**
-   * Primeira visita: celular/tablet começa no gráfico Baixo e no modo Angle (sticks na tela são
+   * Primeira visita: celular/tablet começa no gráfico Baixo e no modo Fácil (sticks na tela são
    * difíceis em Acro); placa de vídeo forte começa no Alto. O resto fica no Médio.
    */
   deviceDefaults() {
     let preset = null;
-    if (isTouchDevice()) { preset = 'low'; this.data.fc.mode = 'angle'; }
+    if (isTouchDevice()) { preset = 'low'; this.data.fc.mode = 'easy'; }
     else if (strongGpu()) preset = 'high';
     if (preset) Object.assign(this.data.graphics, stripLabel(GRAPHICS_PRESETS[preset]), { preset });
   }
@@ -484,9 +486,9 @@ export class Settings {
   }
 
   resetAll() {
-    const { bestLaps } = this.data.game, { presets } = this.data;
+    const { bestLaps, bestChase } = this.data.game, { presets } = this.data;
     this.data = structuredClone(DEFAULTS);
-    this.data.game.bestLaps = bestLaps;
+    Object.assign(this.data.game, { bestLaps, bestChase });
     this.data.presets = presets;
     this.save();
     for (const fn of this.listeners) fn('*', null);

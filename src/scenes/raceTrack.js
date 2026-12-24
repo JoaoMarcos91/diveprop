@@ -3,13 +3,15 @@
 import * as THREE from 'three';
 import { t } from '../i18n.js';
 import { V } from './common.js';
+import { Path, spawnModel } from '../movers.js';
+import { rivalModel } from '../vehicles.js';
 
 /**
  * gates: [{ x, z, base, w, h, mat, decorative?, noSupport? }] — base = altura do portão acima do chão
  * seq: ordem dos portões na volta (índices em gates); o primeiro é largada/chegada
  * key: nome usado para salvar a melhor volta
  */
-export function buildRaceTrack(kit, settings, { gates: defs, seq, key, groundAt, pad = 0.22, supportMat = 'steel', deck = 'wood' }) {
+export function buildRaceTrack(kit, settings, { gates: defs, seq, key, groundAt, pad = 0.22, supportMat = 'steel', deck = 'wood', rival = null }) {
   const gates = defs.map((d, i) => ({ ...d, i, y: groundAt(d.x, d.z) + (d.base || 0) }));
   // cada portão "olha" na direção da corrida (do anterior para o próximo)
   for (let k = 0; k < seq.length; k++) {
@@ -48,6 +50,7 @@ export function buildRaceTrack(kit, settings, { gates: defs, seq, key, groundAt,
   const setRing = g => {
     if (ringFor === g.i) return;
     ringFor = g.i;
+    ring.children.forEach(b => b.geometry.dispose());
     ring.clear();
     const m = Math.max(0.15, g.w * 0.16);
     const w = g.w + m * 2, h = g.h + m * 2, t = Math.max(0.025, g.w * 0.03);
@@ -62,8 +65,36 @@ export function buildRaceTrack(kit, settings, { gates: defs, seq, key, groundAt,
 
   // ---------------------------------------------------------------- cronômetro
   const state = { next: 0, lap: 0, lapStart: 0, running: false, best: settings.get('game.bestLaps')?.[key] ?? null, prev: null, time: 0 };
+
+  // ---------------------------------------------------------------- drone rival
+  // Voa a pista no ritmo da sua melhor volta (ou no tempo `rival.par`): larga junto quando você
+  // cruza a linha. Não tem colisão, para não derrubar ninguém no portão.
+  let ghost = null;
+  if (rival) {
+    const pts = [], dir = V(0, 0, 0);
+    for (const i of seq) {
+      const g = gates[i], c = V(g.x, g.y + g.h * 0.5, g.z);
+      dir.set(-Math.sin(g.yaw), 0, -Math.cos(g.yaw)).multiplyScalar(g.w * 1.1);
+      pts.push(c.clone().sub(dir), c.clone().add(dir));
+    }
+    const path = new Path(pts, { step: 0.5 }), obj = spawnModel(kit, rivalModel());
+    obj.scale.setScalar(rival.scale || 2.4);
+    ghost = { s: 0, path, off: path.length - pts[0].distanceTo(pts[1]) / 2 };
+    const p = V(0, 0, 0), d = V(0, 0, 0);
+    let bank = 0;
+    kit.movers.add({ obj, update(dt) {
+      const v = path.length / (state.best || rival.par);
+      ghost.s = path.wrap(ghost.s + v * dt);
+      path.at(ghost.s, p, d);
+      bank += (Math.max(-1.1, Math.min(1.1, path.curv(ghost.s) * v * v / 9.8)) - bank) * (1 - Math.exp(-dt * 7));
+      obj.position.copy(p);
+      obj.rotation.set(-bank, Math.atan2(-d.z, d.x), -0.35 + d.y * 0.4, 'YZX');
+    } });
+  }
+
   const local = new THREE.Vector3(), lp = new THREE.Vector3(), inv = new THREE.Quaternion(), gp = new THREE.Vector3();
   const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
+  const navAt = new THREE.Vector3();
   setRing(gates[seq[0]]);
 
   const update = (dt, drone, pos, game) => {
@@ -91,6 +122,7 @@ export function buildRaceTrack(kit, settings, { gates: defs, seq, key, groundAt,
             state.running = true;
             state.lap++;
             state.lapStart = state.time;
+            if (ghost) ghost.s = ghost.path.wrap(g.w * 1.1); // o rival larga junto, da linha
           }
           game.audio.beep(state.next === 0 ? 2400 : 1600, 0.05, 1);
           game.haptics?.tick(state.next === 0 && state.lap > 1 ? 'lap' : 'gate');
@@ -100,6 +132,8 @@ export function buildRaceTrack(kit, settings, { gates: defs, seq, key, groundAt,
       }
     }
     state.prev = (state.prev || new THREE.Vector3()).copy(pos);
+    const ng = gates[seq[state.next]];
+    game.nav = navAt.set(ng.x, ng.y + ng.h / 2, ng.z);
     const cur = state.running ? fmt(state.time - state.lapStart) : '--:--';
     return t('VOLTA {lap}  {cur}  · PORTÃO {gate}/{n}', { lap: Math.max(1, state.lap), cur, gate: state.next + 1, n: seq.length })
       + (state.best ? t('  · MELHOR {t}', { t: fmt(state.best) }) : '');
@@ -110,7 +144,7 @@ export function buildRaceTrack(kit, settings, { gates: defs, seq, key, groundAt,
     setRing(gates[seq[0]]);
   };
 
-  const dispose = () => { ring.clear(); kit.scene.remove(ring); ringMat.dispose(); };
+  const dispose = () => { ring.children.forEach(b => b.geometry.dispose()); ring.clear(); kit.scene.remove(ring); ringMat.dispose(); };
 
   /** Ponto de largada: `dist` metros antes do primeiro portão, na direção da corrida. */
   const startPoint = (dist, lift = 0.25) => {

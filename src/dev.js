@@ -5,6 +5,14 @@ import * as THREE from 'three';
 const PAGE = Math.random().toString(36).slice(2, 7); // identifica a aba nos relatórios
 const post = (body) => fetch('/__devreport', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page: PAGE, ...body }) }).catch(() => {});
 
+// o three.js escuta 'dispose' em tudo que mandou para a placa de vídeo: serve de lista do que está vivo
+const live = new Set();
+for (const C of [THREE.Texture, THREE.BufferGeometry]) {
+  const add = THREE.EventDispatcher.prototype.addEventListener, rem = THREE.EventDispatcher.prototype.removeEventListener;
+  C.prototype.addEventListener = function (t, f) { if (t === 'dispose') live.add(this); return add.call(this, t, f); };
+  C.prototype.removeEventListener = function (t, f) { if (t === 'dispose') live.delete(this); return rem.call(this, t, f); };
+}
+
 export function startDev(game) {
   const log = (type, data) => post({ type, t: Date.now(), ...data });
   addEventListener('error', e => log('error', { msg: String(e.message), src: `${e.filename}:${e.lineno}` }));
@@ -28,7 +36,7 @@ export function startDev(game) {
       state: game.state, scene: game.sceneDef?.id, touch: game.touch?.visible, src: game.input.lastSource, fps: Math.round(game.fps * 10) / 10, scale: game.r.scale,
       frameMs: +game.stats.frameMs.toFixed(2), phys: game.stats.phys, renderMs: +(game.stats.renderMs||0).toFixed(2), osdMs: +(game.stats.osdMs||0).toFixed(2), physMs: +game.stats.physMs.toFixed(2), steps: game.stats.steps,
       calls: info.render.calls, programs: info.programs?.length, tris: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures,
-      drone: d && { pos: p.toArray().map(v => +v.toFixed(2)), speed: +d.speed().toFixed(2), armed: d.armed, crashed: d.crashed, motors: d.motor.map(m => +m.toFixed(3)), volt: +d.voltage.toFixed(2), ground: +d.groundDist.toFixed(2) },
+      drone: d && { pos: p.toArray().map(v => +v.toFixed(2)), speed: +d.speed().toFixed(2), armed: d.armed, crashed: d.crashed, motors: d.motor.map(m => +m.toFixed(3)), volt: +d.voltage.toFixed(2), ground: +d.groundDist.toFixed(2), up: +new THREE.Vector3(0, 1, 0).applyQuaternion(d.quaternion(new THREE.Quaternion())).y.toFixed(2) },
       sticks: game.input.sticks, signal: +game.signal.toFixed(2), lap: game.lapInfo,
       pad: game.input.padInfo && { model: game.input.padInfo.model, family: game.input.padInfo.family, layout: game.settings.data.input.layout, armSwitch: game.settings.data.input.armSwitch, arm: game.settings.data.input.buttons.arm, reset: game.settings.data.input.buttons.reset, throttleAxis: game.settings.data.input.throttle.index, deadband: game.settings.data.input.deadband, profiles: Object.keys(game.settings.data.input.profiles || {}).length },
     };
@@ -36,7 +44,7 @@ export function startDev(game) {
 
   async function run(cmd) {
     switch (cmd.action) {
-      case 'load': { const t0 = performance.now(); await game.startScene(cmd.scene); log('loaded', { scene: cmd.scene, ms: Math.round(performance.now() - t0), colliders: game.kit.colliderCount, colTris: game.kit.colTris, meshes: game.kit.meshes.length, summit: game.kit.summit, stair: game.kit.stair }); break; }
+      case 'load': { const t0 = performance.now(); game.loadError = undefined; await game.startScene(cmd.scene); log('loaded', { error: game.loadError, scene: game.sceneDef?.id, ms: Math.round(performance.now() - t0), colliders: game.kit.colliderCount, colTris: game.kit.colTris, meshes: game.kit.meshes.length, summit: game.kit.summit, stair: game.kit.stair }); break; }
       case 'menu': game.toMainMenu(); break;
       case 'resume': if (game.state !== 'flying') game.resume(); break;
       case 'set': game.settings.set(cmd.path, cmd.value); break;
@@ -48,6 +56,11 @@ export function startDev(game) {
       case 'hideui': game.ui.hide(); break;
       case 'teleport': {
         const b = game.drone.body;
+        if (cmd.mover != null) { // posição relativa a um objeto móvel (off no espaço dele)
+          const o = game.kit.movers.list[cmd.mover].obj, p = new THREE.Vector3(...cmd.off).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())).add(o.getWorldPosition(new THREE.Vector3()));
+          const mv = game.kit.movers.list[cmd.mover].body?.linvel(), rel = new THREE.Vector3(...(cmd.vel || [0, 0, 0])).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion()));
+          cmd = { ...cmd, pos: p.toArray(), vel: [rel.x + (mv?.x || 0), rel.y + (mv?.y || 0), rel.z + (mv?.z || 0)] };
+        }
         b.setTranslation({ x: cmd.pos[0], y: cmd.pos[1], z: cmd.pos[2] }, true);
         const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(cmd.pitch || 0, cmd.yaw || 0, cmd.roll || 0, 'YXZ'));
         b.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
@@ -55,7 +68,66 @@ export function startDev(game) {
         b.setLinvel({ x: v[0], y: v[1], z: v[2] }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true);
         break;
       }
+      case 'nan': { // acha geometrias e objetos com posição inválida
+        const bad = [];
+        game.scene.traverse(o => {
+          const p = o.geometry?.attributes?.position;
+          if (p) for (let i = 0; i < p.array.length; i++) if (!Number.isFinite(p.array[i])) { bad.push(`${o.type}:${o.material?.name || o.material?.color?.getHexString?.() || '?'} v${Math.floor(i / 3)}/${p.count}`); break; }
+          if (!Number.isFinite(o.position.x + o.position.y + o.position.z + o.quaternion.x)) bad.push('pos ' + o.type);
+        });
+        log('note', { label: 'nan', bad });
+        break;
+      }
+      case 'cam': { // câmera livre: { pos, at } ou { near: 'car' índice do objeto móvel, off }; sem nada = volta ao normal
+        if (!cmd.pos && cmd.mover == null) { game.onCamera = null; break; }
+        const at = new THREE.Vector3(), off = new THREE.Vector3();
+        game.onCamera = cam => {
+          if (cmd.mover != null) {
+            const o = game.kit.movers.list[cmd.mover].obj;
+            off.set(...(cmd.off || [-7, 2.5, 3])).applyAxisAngle(at.set(0, 1, 0), o.rotation.y);
+            cam.position.copy(o.position).add(off); at.copy(o.position); at.y += cmd.lift ?? 0.6;
+          } else { cam.position.set(...cmd.pos); at.set(...cmd.at); }
+          cam.up.set(0, 1, 0); cam.lookAt(at); cam.fov = cmd.fov || 62; cam.updateProjectionMatrix();
+        };
+        break;
+      }
+      case 'follow': { // gruda o drone atrás de um objeto móvel, olhando para ele: { mover, off:[x,y,z] }; sem mover = solta
+        if (cmd.mover == null) { game.onCamera = null; break; }
+        const o = game.kit.movers.list[cmd.mover].obj, off = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
+        game.onCamera = () => {
+          off.set(...(cmd.off || [-6, 2.2, 0])).applyAxisAngle(new THREE.Vector3(0, 1, 0), o.rotation.y);
+          const b = game.drone.body, tilt = THREE.MathUtils.degToRad(game.settings.get('camera.uptilt') || 0);
+          b.setTranslation({ x: o.position.x + off.x, y: o.position.y + off.y, z: o.position.z + off.z }, true);
+          q.setFromEuler(e.set(-tilt + Math.atan2(-off.y + 0.6, Math.hypot(off.x, off.z)), Math.atan2(off.x, off.z), 0, 'YXZ'));
+          b.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+          const now = performance.now(), dt = Math.max(0.004, (now - (follow.t || now - 16)) / 1000), v = follow.p ? o.position.clone().sub(follow.p).divideScalar(dt) : new THREE.Vector3();
+          if (v.length() < 60) b.setLinvel(v, true);
+          follow.t = now; follow.p = o.position.clone();
+        };
+        const follow = {};
+        break;
+      }
+      case 'movers': log('movers', { list: game.kit.movers.list.map((m, i) => [i, m.body ? 'c' : '-', m.on ? 'on' : '', +m.r.toFixed(1), ...m.obj.getWorldPosition(new THREE.Vector3()).toArray().map(v => Math.round(v))].join(' ')) }); break;
+      case 'soundtest': { // toca cada fonte de som do cenário fora do ar (perto, longe, à direita) e mede o volume
+        const { GameAudio } = await import('./audio.js');
+        const measure = async (src, off) => {
+          const real = window.AudioContext, rate = 22050; let oc;
+          window.AudioContext = function () { return oc = new OfflineAudioContext(2, rate * 0.6, rate); };
+          const a = new GameAudio(game.settings); a.wanted = [src]; a.ensure(); window.AudioContext = real;
+          const cam = new THREE.PerspectiveCamera(); cam.position.copy(src.pos).add(new THREE.Vector3(...off)); cam.updateMatrixWorld();
+          a.motorGain.gain.value = 0; a.master.gain.value = 1; a.updateSources(cam, 0);
+          const buf = await oc.startRendering();
+          return [0, 1].map(c => { const d = buf.getChannelData(c); let e = 0, bad = 0; for (let i = d.length >> 1; i < d.length; i++) { if (!Number.isFinite(d[i])) bad++; e += d[i] * d[i]; } return bad ? 'NaN' : +Math.sqrt(e / (d.length / 2)).toFixed(3); });
+        };
+        const out = [];
+        for (const src of game.audio.wanted || []) out.push({ kind: src.kind, range: src.range, level: src.level, perto: await measure(src, [0, 2, 8]), direita: await measure(src, [-20, 2, 0]), longe: await measure(src, [0, 2, (src.range || 60) * 3 + 5]) });
+        log('soundtest', { scene: game.sceneDef?.id, out });
+        break;
+      }
+      case 'parts': { const P = game.kit._particles, by = {}; for (let i = 0; i < (P?.n || 0); i++) { const q = P.p[i], k = Math.round(game.camera.position.distanceTo(q) / 40) * 40; by[k] = (by[k] || 0) + 1; } log('parts', { n: P?.n, max: P?.max, porDistancia: by }); break; }
+      case 'sounds': log('sounds', { ctx: game.audio.ctx?.state, on: game.settings.get('audio.scene'), list: (game.audio.nodes || []).map(n => ({ kind: n.s.kind, gain: +n.out.gain.value.toFixed(3), level: +(n.s.level ?? 1).toFixed(2), pan: +(n.pan?.pan.value ?? 0).toFixed(2), d: Math.round(game.camera.position.distanceTo(n.s.pos)) })) }); break;
       case 'sticks': game.input.override = cmd.sticks; break;
+      case 'key': (document.activeElement || document.body).dispatchEvent(new KeyboardEvent(cmd.down === false ? 'keyup' : 'keydown', { code: cmd.code, bubbles: true, cancelable: true })); break;
       case 'release': game.input.override = null; autopilot = null; break;
       case 'autopilot': autopilot = { seq: cmd.seq, t: 0, i: 0 }; break;
       case 'shot':
@@ -94,6 +166,15 @@ export function startDev(game) {
         if (document.hidden) { game.frame(performance.now()); }
         break;
       case 'stats': log('stats', stats()); break;
+      case 'live': { // o que está na memória de vídeo, agrupado (caça a vazamentos)
+        const n = {};
+        for (const o of live) {
+          const src = o.isTexture ? (o.image?.src?.split('/').slice(-2).join('/') || `${o.constructor.name} ${o.image?.width}x${o.image?.height}${o.isRenderTargetTexture ? ' RT' : ''}`) : `geo ${o.type} ${o.attributes.position?.count}`;
+          n[src] = (n[src] || 0) + 1;
+        }
+        log('live', { label: cmd.label, total: live.size, dup: Object.fromEntries(Object.entries(n).filter(([, v]) => v > 1 || cmd.all)) });
+        break;
+      }
       // formulários (conta, presets): preencher, clicar, enviar
       case 'fill': { const el = document.querySelector(cmd.sel); if (el) { el.value = cmd.value; el.dispatchEvent(new Event('input', { bubbles: true })); } else log('error', { msg: 'fill: nada em ' + cmd.sel }); break; }
       case 'click': { const el = document.querySelector(cmd.sel); if (el) el.click(); else log('error', { msg: 'click: nada em ' + cmd.sel }); break; }
@@ -111,7 +192,7 @@ export function startDev(game) {
         game.settings.data = structuredClone(DEFAULTS); game.settings.save(); game.settings.emitAll(); break;
       }
       case 'call': await game[cmd.obj][cmd.op](...(cmd.args || [])); break; // ex.: { obj: 'cloud', op: 'deleteAccount' }
-      case 'dom': log('dom', { sel: cmd.sel, text: (document.querySelector(cmd.sel)?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, cmd.max || 600) }); break;
+      case 'dom': log('dom', { sel: cmd.sel, text: ((cmd.sel === ':focus' ? document.activeElement : document.querySelector(cmd.sel))?.innerText || document.activeElement?.outerHTML.slice(0, 90) || '').replace(/\s+/g, ' ').trim().slice(0, cmd.max || 600) }); break;
       case 'i18n': {
         // troca o idioma, passa por todas as telas e abas e lista os textos sem tradução
         const [{ missingKeys }, { SCHEMA }] = await Promise.all([import('./i18n.js'), import('./settings.js')]);

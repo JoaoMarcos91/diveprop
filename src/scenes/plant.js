@@ -5,6 +5,9 @@
 import * as THREE from 'three';
 import { fbm } from '../kit.js';
 import { V, smooth, wall, gableEnd, rubble, scatter, brickChimney, powerLine, container } from './common.js';
+import { Path, driftCar, driftMarks, cone, placeStill } from '../vehicles.js';
+import { birds, people, smoke } from '../life.js';
+import { chase } from '../chase.js';
 
 const YARD = 140;                                                    // pátio plano: |x|, |z| < YARD
 const CHIMNEYS = [[-70, -64, 100, 6.2, 4.2], [-30, -84, 85, 5.6, 3.8]]; // x, z, altura, raio base, raio topo
@@ -172,8 +175,17 @@ export function buildPlant(kit, settings) {
     wall(kit, 'concrete', a, b, { h: 2.6, t: 0.3, bay: 7, pillar: 0.5, ruin: 0.25 });
   }
 
+  // ---------------------------------------------------------------- gymkhana: carro de drift no pátio
+  const gym = new Path([[48, 92], [28, 82], [10, 98], [-12, 84], [-32, 104], [-55, 86], [-80, 110], [-110, 118], [-126, 96], [-108, 72], [-120, 46], [-96, 28], [-78, 50], [-58, 72], [-30, 74], [-8, 112], [20, 126], [44, 112]].map(([x, z]) => V(x, 0, z)), { y: () => 0.04 });
+  const drift = driftCar(kit, { path: gym, color: '#17181c', stripe: '#e0262c', marks: driftMarks(kit, { len: 320, width: 0.26, alpha: 0.55 }), dustSize: 1.1, dustAlpha: 0.42, vmin: 9, vmax: 21, grip: 8, angle: 0.8 });
+  placeStill(kit, cone(), [[10, 91], [-12, 91], [-32, 96], [-55, 94], [-80, 102], [-116, 60], [-86, 38], [28, 90], [20, 118]].map(([x, z]) => ({ x, z, y: 0.03, s: 1.5 })));
+  people(kit, Array.from({ length: 16 }, (_, i) => ({ x: -20 + i * 2.5 + R(), z: 134 + R() * 2, y: 0.03, ry: Math.PI / 2 + (R() - 0.5) * 0.5 })), { jump: 0.2 });
+  birds(kit, { x: -50, y: 78, z: -70, r: 34, n: 16, color: '#1c1c20', tip: '#0c0c0e' });
+  smoke(kit, { x: 104, y: 9, z: 96, rate: 4, size: 1.6, a: 0.2, color: [0.3, 0.3, 0.31] });
+  const goal = chase(settings, { key: 'plant', targets: [drift.pos] });
+
   // ---------------------------------------------------------------- vegetação
-  const busy = (x, z) => CHIMNEYS.some(([cx, cz, , r0]) => Math.hypot(x - cx, z - cz) < r0 + 4)
+  const busy = (x, z) => gym.pts.some((p, i) => i % 3 === 0 && Math.abs(p.x - x) < 5 && Math.abs(p.z - z) < 5) || (x > -24 && x < 24 && z > 130) || CHIMNEYS.some(([cx, cz, , r0]) => Math.hypot(x - cx, z - cz) < r0 + 4)
     || (Math.abs(x - BOILER.x) < 16 && Math.abs(z - BOILER.z) < 14)
     || (Math.abs(x - HALL.x) < 36 && Math.abs(z - HALL.z) < 15)
     || (Math.abs(x - STAIR.x) < 9 && Math.abs(z - STAIR.z) < 9)
@@ -194,6 +206,7 @@ export function buildPlant(kit, settings) {
   kit.box('concrete', 10, 0.04, 60, 2.4, 0.12, 2.4);
   kit.stair = STAIR; // usado pelos testes (teleporte para o topo da torre)
   return {
+    update: goal.update, onRespawn: goal.onRespawn,
     spawn: { pos: V(10, 0.3, 60), yaw: 0.25 },
     pilot: V(14, 0, 64),
     orbit: 110,

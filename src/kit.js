@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Particles } from './particles.js';
+import { Movers } from './movers.js';
 import { leafClusterTexture, pineTexture, grassTuftTexture, palmFrondTexture, rippleNormalTexture } from './procTex.js';
 
 export function rng(seed) {
@@ -60,10 +62,28 @@ export class Kit {
     this.colPos = [];
     this.colIdx = [];
     this.heightAt = () => 0;
+    this.waters = [];       // superfícies de água: { x, z, w, d, r, y, depth }
+    this.sounds = [];       // fontes de som do cenário (ver GameAudio.setSources)
+    this.particleLight = new THREE.Color(0.95, 0.95, 0.95); // luz das partículas (cenário noturno escurece)
+  }
+
+  /** Objetos móveis e partículas só existem nos cenários que usam. */
+  get movers() { return (this._movers ??= new Movers(this)); }
+  get particles() { return (this._particles ??= new Particles(this.scene, { light: this.particleLight, max: this.settings.get('graphics.vegetation') < 0.7 ? 240 : 420 })); }
+
+  /** Material dos modelos pequenos (cor por vértice): 'paint' recebe luz, 'glow' brilha sozinho. */
+  paintMat(kind) {
+    const id = '__' + kind;
+    if (!this.materials.has(id)) {
+      this.materials.set(id, kind === 'glow' ? new THREE.MeshBasicMaterial({ vertexColors: true })
+        : this.settings.get('graphics.pbr') ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 })
+          : new THREE.MeshLambertMaterial({ vertexColors: true }));
+    }
+    return this.materials.get(id);
   }
 
   mat(key, extra) {
-    const id = key + (extra ? JSON.stringify(Object.keys(extra)) : '');
+    const id = key + (extra ? Object.entries(extra).map(([k, v]) => `|${k}:${v?.uuid ?? v?.getHexString?.() ?? v}`).join('') : '');
     if (!this.materials.has(id)) this.materials.set(id, this.lib.material(key, extra));
     return this.materials.get(id);
   }
@@ -236,7 +256,7 @@ export class Kit {
    * Terreno quadrado de lado `size` centrado na origem.
    * height(x,z) → altura; splat(x,z) → 0..1 (mistura texA→texB); tint(x,z) → brilho 0.7..1.2
    */
-  terrain({ size, res, height, splat = () => 0, tint = () => 1, texA = 'grass', texB = 'dirt' }) {
+  terrain({ size, res, height, splat = () => 0, tint = () => 1, texA = 'grass', texB = 'dirt', strata = null }) {
     const detail = this.settings.get('graphics.terrainDetail') || 1;
     const N = Math.max(32, Math.round(res * detail));
     const step = size / N;
@@ -256,7 +276,7 @@ export class Kit {
         uv.set([wx * k, wz * k], i * 2);
         sp[i] = splat(wx, wz);
         const t = tint(wx, wz);
-        col.set([t, t, t], i * 3);
+        col.set(t.length ? t : [t, t, t], i * 3);
       }
     }
     const idx = new Uint32Array(N * N * 6);
@@ -282,16 +302,26 @@ export class Kit {
     mat.onBeforeCompile = shader => {
       shader.uniforms.map2 = { value: map2 };
       shader.uniforms.uvMul2 = { value: uvMul2 };
-      shader.vertexShader = 'attribute float splat;\nvarying float vSplat;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvSplat = splat;');
-      shader.fragmentShader = 'uniform sampler2D map2;\nuniform float uvMul2;\nvarying float vSplat;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+      shader.vertexShader = 'attribute float splat;\nvarying float vSplat;\nvarying vec4 vCliff;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvSplat = splat;\nvCliff = vec4(position, normal.y);');
+      shader.fragmentShader = 'uniform sampler2D map2;\nuniform float uvMul2;\nvarying float vSplat;\nvarying vec4 vCliff;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
 #ifdef USE_MAP
   vec4 c1 = mix(texture2D(map, vMapUv), texture2D(map, vMapUv * 0.137 + 0.31), 0.42);
   vec2 uv2 = vMapUv * uvMul2;
   vec4 c2 = mix(texture2D(map2, uv2), texture2D(map2, uv2 * 0.21 + 0.17), 0.4);
-  diffuseColor *= mix(c1, c2, smoothstep(0.05, 0.95, vSplat));
+  vec4 ground = mix(c1, c2, smoothstep(0.05, 0.95, vSplat));
+${strata ? `  // paredão: textura projetada de lado (não estica) e camadas de rocha pela altura
+  float steep = 1.0 - smoothstep(0.62, 0.86, vCliff.w);
+  vec2 cuv = vec2((vCliff.x + vCliff.z) * 0.11, vCliff.y * 0.16);
+  vec4 cl = mix(texture2D(map2, cuv), texture2D(map2, cuv * vec2(0.23, 0.4) + 0.4), 0.45);
+  float wob = sin(vCliff.x * 0.031) * 1.3 + sin(vCliff.z * 0.043) * 1.1;
+  float hh = vCliff.y + wob, band = sin(hh * 0.52) * 0.5 + sin(hh * 1.37 + 1.0) * 0.3 + sin(hh * 3.1) * 0.2;
+  vec3 layer = mix(vec3(${strata[0]}), vec3(${strata[1]}), smoothstep(-0.35, 0.45, band));
+  layer = mix(layer, vec3(${strata[2]}), smoothstep(0.62, 0.8, band));
+  ground = mix(ground, vec4(cl.rgb * layer, 1.0), steep);
+` : ''}  diffuseColor *= ground;
 #endif`);
     };
-    mat.customProgramCacheKey = () => 'terrain-splat';
+    mat.customProgramCacheKey = () => 'terrain-splat' + (strata ? strata.join() : '');
     this.materials.set('__terrainB', matB);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = this.settings.get('graphics.shadows') > 0;
@@ -590,8 +620,10 @@ export class Kit {
   }
 
   /** Superfície de água (mar, lago, rio) com ondulação animada. Sem colisão: o fundo é o terreno. */
-  water({ x = 0, z = 0, w, d, y = 0, color = '#1d5866', opacity = 0.86, speed = 1, ripple = 8, radius = 0 }) {
+  water({ x = 0, z = 0, w, d, y = 0, color = '#1d5866', opacity = 0.86, speed = 1, ripple = 8, radius = 0, depth = 60 }) {
     if (radius) { w = d = radius * 2; }
+    this.waters.push({ x, z, w, d, r: radius, y, depth });
+    this.particles; // já compila o respingo: senão a primeira queda na água engasga
     const geo = (radius ? new THREE.CircleGeometry(radius, 48) : new THREE.PlaneGeometry(w, d)).rotateX(-Math.PI / 2);
     let nrm = geoCache.get('ripple');
     if (!nrm) { nrm = rippleNormalTexture(3); geoCache.set('ripple', nrm); }
@@ -622,16 +654,34 @@ export class Kit {
     mesh.receiveShadow = false; // superfície plana: receber sombra gera listras ("shadow acne")
     this.scene.add(mesh);
     this.meshes.push(mesh);
+    mat.userData.own = [tex];
     this.materials.set('__water' + this.materials.size, mat);
     this.updaters.push(dt => { tex.offset.x += dt * 0.018 * speed; tex.offset.y += dt * 0.011 * speed; });
     return mesh;
   }
 
+  /** Altura da água neste ponto, se y está nela ou logo acima do fundo; null = sem água. */
+  waterAt(x, z, y = 0) {
+    for (const w of this.waters) {
+      if (y < w.y - w.depth) continue;
+      if (w.r ? Math.hypot(x - w.x, z - w.z) < w.r : Math.abs(x - w.x) < w.w / 2 && Math.abs(z - w.z) < w.d / 2) return w.y;
+    }
+    return null;
+  }
+
   /** Animações do cenário (água, cachoeira…), chamado a cada frame. */
-  update(dt) { for (const fn of this.updaters) fn(dt); }
+  update(dt, camPos) {
+    this.camPos = camPos;
+    for (const fn of this.updaters) fn(dt, camPos);
+    this._particles?.update(dt);
+  }
+
+  /** Objetos móveis: antes dos passos de física do quadro (sim = tempo que ela vai andar). */
+  animate(dt, sim, drone) { this._movers?.animate(dt, sim, drone); }
 
   /** Esconde pedaços de vegetação além da distância de visão. */
   cull(camPos, viewDist) {
+    this._movers?.cull(camPos, viewDist);
     for (const c of this.chunks) {
       const d = c.center.distanceTo(camPos) - c.radius;
       c.mesh.visible = d < Math.min(viewDist, c.maxDist);
@@ -647,10 +697,14 @@ export class Kit {
       if (!(m.isInstancedMesh && [...geoCache.values()].some(g => g === m.geometry || g.trunk === m.geometry || g.canopy === m.geometry))) m.geometry.dispose();
       if (m.isInstancedMesh) m.dispose();
     }
+    const files = new Set(this.lib.texCache.values());
     for (const mat of this.materials.values()) {
-      for (const k of ['map']) if (mat[k] && mat[k].isCanvasTexture) mat[k].dispose();
+      // texturas desenhadas no próprio jogo são deste cenário; as de arquivo ficam no cache da biblioteca
+      for (const k of ['map', 'emissiveMap']) if (mat[k] && !files.has(mat[k])) mat[k].dispose();
+      for (const tex of mat.userData.own || []) tex.dispose();
       mat.dispose();
     }
+    this._particles?.dispose();
     this.meshes = [];
     this.chunks = [];
     this.materials.clear();

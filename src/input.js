@@ -38,8 +38,11 @@ export class Input {
     this.touch = null;    // controles na tela (TouchControls)
     this.keyEdges = [];
 
+    this.menuOpen = () => false; // com menu aberto o teclado é dele (setas, Enter, Espaço, Esc)
+    this.keyAxes = { yaw: 0, pitch: 0, roll: 0 };
     addEventListener('keydown', e => {
       if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+      if (this.menuOpen()) return;
       if (!this.keys.has(e.code)) this.keyEdges.push(e.code);
       this.keys.add(e.code);
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
@@ -130,6 +133,7 @@ export class Input {
     }
 
     const active = new Set();
+    let climb = null;
     if (gp) {
       const buttons = gp.buttons.map(b => b.pressed || b.value > 0.5);
       buttons.forEach((b, i) => { if (b && !this.prevButtons[i]) this.rawButtonsPressed.push(i); });
@@ -145,6 +149,9 @@ export class Input {
       if (gp.id === this.activeId || buttons.some(Boolean)) this.lastSource = 'gamepad';
       if (this.lastSource === 'gamepad' || !this.keys.size) {
         this.sticks.throttle = Math.min(1, Math.max(0, thr));
+        // modo Fácil: subir/descer com o stick inteiro, mesmo quando o throttle usa só a metade
+        // de cima; com o throttle no gatilho, R2 sobe e L2 desce
+        climb = s.throttle.type === 'button' ? this.sticks.throttle - (gp.buttons[6]?.value ?? 0) : s.throttleMode === 'half' ? thrRaw : null;
         this.sticks.yaw = applyDeadband(this.channel(gp, 'yaw'), s.deadband);
         this.sticks.pitch = applyDeadband(this.channel(gp, 'pitch'), s.deadband);
         this.sticks.roll = applyDeadband(this.channel(gp, 'roll'), s.deadband);
@@ -155,6 +162,13 @@ export class Input {
 
     // Teclado (reserva / testes)
     if (this.keys.size) this.lastSource = 'keyboard';
+    // saiu do Fácil no ar: teclado e toque passam a segurar o throttle de pairar, não o que
+    // sobrou da subida (senão o drone disparava para cima ao trocar para Acro)
+    const mode = this.settings.data.fc.mode;
+    if (mode !== this.prevMode) {
+      if (this.prevMode === 'easy') { this.keyThrottle = this.hover?.() ?? 0; if (this.touch) this.touch.setThrottle(this.keyThrottle); }
+      this.prevMode = mode;
+    }
     for (const code of this.keyEdges) {
       const map = { Space: 'arm', KeyR: 'reset', KeyC: 'camera', KeyM: 'mode', Escape: 'pause', KeyP: 'pause', BracketRight: 'tiltUp', BracketLeft: 'tiltDown', Comma: 'fovDown', Period: 'fovUp', KeyV: 'vr' };
       if (map[code]) { this.pressed.add(map[code]); this.keyActions.add(map[code]); }
@@ -166,9 +180,18 @@ export class Input {
       this.keyThrottle = Math.max(0, Math.min(1, this.keyThrottle + (k('KeyW') - k('KeyS')) * dt * 0.8));
       if (this.keys.has('KeyX')) this.keyThrottle = 0;
       this.sticks.throttle = this.keyThrottle;
-      this.sticks.yaw = k('KeyD') - k('KeyA');
-      this.sticks.pitch = k('ArrowUp') - k('ArrowDown');
-      this.sticks.roll = k('ArrowRight') - k('ArrowLeft');
+      climb = k('KeyW') - k('KeyS');
+      // tecla é tudo ou nada: sem uma rampa, cada toque era o stick no fim de uma vez. Em Acro o
+      // fim do stick é ~670°/s, impossível de controlar com tecla: lá ele vai só até 60%
+      const max = this.settings.data.fc.mode === 'acro' ? 0.6 : 1;
+      const ramp = (name, target) => {
+        const v = this.keyAxes[name], rate = (target === 0 || Math.sign(target) !== Math.sign(v) ? 9 : 4) * dt;
+        const next = v + Math.max(-rate, Math.min(rate, target * max - v));
+        this.keyAxes[name] = this.sticks[name] = Math.abs(next) < 1e-3 ? 0 : next;
+      };
+      ramp('yaw', k('KeyD') - k('KeyA'));
+      ramp('pitch', k('ArrowUp') - k('ArrowDown'));
+      ramp('roll', k('ArrowRight') - k('ArrowLeft'));
     }
 
     // Controles na tela (celular/tablet): mandam nos sticks enquanto aparecem, a menos que o
@@ -177,6 +200,7 @@ export class Input {
     if (t?.visible && !this.keys.size) {
       this.lastSource = 'touch';
       Object.assign(this.sticks, t.sticks);
+      climb = null;
       for (const a of t.edges) { this.pressed.add(a); this.keyActions.add(a); }
     }
     if (t) t.edges.length = 0;
@@ -190,8 +214,16 @@ export class Input {
     this.prevActions = active;
     this.held = active;
 
-    if (this.override) Object.assign(this.sticks, this.override);
+    this.sticks.climb = climb ?? undefined; // sem valor próprio, vale a posição do throttle
+    if (this.override) Object.assign(this.sticks, { climb: undefined }, this.override);
     return this.sticks;
+  }
+
+  /** Throttle que "fica onde você soltou" (teclado e toque) volta ao zero: reset, crash. */
+  resetThrottle() {
+    this.keyThrottle = 0;
+    if (this.lastSource !== 'gamepad') this.sticks.throttle = 0;
+    this.touch?.resetThrottle();
   }
 
   connected() { return !!this.gamepad; }

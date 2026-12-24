@@ -3,6 +3,9 @@
 import * as THREE from 'three';
 import { V, wall } from './common.js';
 import { buildRaceTrack } from './raceTrack.js';
+import { Path } from '../movers.js';
+import { driftCar, driftMarks } from '../vehicles.js';
+import { people } from '../life.js';
 
 const HX = 24, HZ = 15, WALL_H = 12;
 
@@ -109,13 +112,22 @@ export function buildGym(kit, settings) {
   // ---------------------------------------------------------------- pista de whoop
   const track = buildRaceTrack(kit, settings, {
     gates: GATES.map(([x, z, base, w, h, mat]) => ({ x, z, base, w, h, mat })),
-    seq: SEQ, key: 'gym', groundAt: floor, pad: 0.09, supportMat: 'steel', deck: 'padBlue',
+    seq: SEQ, key: 'gym', groundAt: floor, pad: 0.09, supportMat: 'steel', deck: 'padBlue', rival: { par: 26, scale: 0.75 },
   });
   // bandeiras nas curvas
   for (const [x, z] of [[-19, 6], [-19, -7], [19, -7], [19, 6], [-6, -12.5], [8, -12]]) {
     kit.cyl('paintWhite', x, 1.2, z, 0.018, 0.022, 2.4, { seg: 5, collide: false });
     kit.box(R() < 0.5 ? 'gateOrange' : 'gateBlue', x + 0.18, 1.95, z, 0.36, 0.9, 0.012, { collide: false });
   }
+
+  // torcida na arquibancada (menos perto do portão de cima) e carrinho de controle remoto na quadra
+  const crowd = [];
+  for (let r = 0; r < 5; r++) for (let x = -17.5; x < 17.5; x += 0.8) if (R() < 0.5 && Math.abs(x - 5) > 3) crowd.push({ x, y: 0.45 * (r + 1), z: HZ - 0.4 - (6 - r) * 0.8 + 0.45, ry: Math.PI / 2 + (R() - 0.5) * 0.4 });
+  people(kit, crowd, { jump: 0.12, collide: false, shadow: false, lite: true });
+  driftCar(kit, {
+    path: new Path([[-9, 4], [-5, 1.5], [0, 3.5], [5, 1.2], [9.5, 3], [10.5, -1], [7, -4.5], [3, -2.2], [-1, -5], [-5, -3], [-9.5, -5.2], [-11, -1]].map(([x, z]) => V(x, 0, z)), { step: 0.25 }),
+    scale: 0.2, color: '#1a8cff', stripe: '#f4f4f0', marks: driftMarks(kit, { len: 90, width: 0.045, alpha: 0.35 }), dustSize: 0.16, dustAlpha: 0.28, vmin: 2.2, vmax: 6, grip: 3.2,
+  });
 
   const start = track.startPoint(3, 0.08);
   kit.box('padBlue', start.pos.x, 0.01, start.pos.z, 0.6, 0.02, 0.6, { collide: false });

@@ -21,7 +21,7 @@ export class CameraRig {
 
   reset() { this.initialized = false; }
 
-  update(dt, drone, model, heightAt, pilotPos, aspect) {
+  update(dt, drone, model, heightAt, pilotPos, aspect, clear = null) {
     const c = this.settings.data.camera;
     const cam = this.camera;
     const pos = drone.position(_p);
@@ -59,6 +59,9 @@ export class CameraRig {
       const ground = heightAt(this.chasePos.x, this.chasePos.z) + 0.3;
       if (this.chasePos.y < ground) this.chasePos.y = ground;
       cam.position.copy(this.chasePos);
+      // parede ou árvore entre a câmera e o drone: chega mais perto em vez de entrar nela
+      const free = clear ? clear(pos, this.chasePos) : 1;
+      if (free < 1) cam.position.sub(pos).multiplyScalar(free).add(pos);
       cam.up.set(0, 1, 0);
       cam.lookAt(pos.x, pos.y + 0.15, pos.z);
       vfov = 70;

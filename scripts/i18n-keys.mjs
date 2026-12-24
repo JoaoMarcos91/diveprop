@@ -12,7 +12,7 @@ const unq = s => s.replace(/\\'/g, "'").replace(/\\\\/g, '\\');
 const files = ['src', 'src/scenes'].flatMap(d => readdirSync(d).filter(f => f.endsWith('.js')).map(f => join(d, f)));
 for (const f of files) {
   const src = readFileSync(f, 'utf8');
-  for (const m of src.matchAll(/\bte?\(\s*'((?:[^'\\]|\\.)*)'/g)) add(unq(m[1]));
+  for (const m of src.matchAll(/\bt[ek]?\(\s*'((?:[^'\\]|\\.)*)'/g)) add(unq(m[1]));
   // t(cond ? '…' : '…')
   for (const m of src.matchAll(/\bte?\(\s*[^()]*?\?\s*'((?:[^'\\]|\\.)*)'\s*:\s*'((?:[^'\\]|\\.)*)'/g)) { add(unq(m[1])); add(unq(m[2])); }
 }

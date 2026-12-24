@@ -4,6 +4,11 @@ import * as THREE from 'three';
 import { fbm, noise2 } from '../kit.js';
 import { V, smooth, scatter, gableRoof, gableEnd, wall } from './common.js';
 import { waterfallTexture } from '../procTex.js';
+import { Model, spawnModel } from '../movers.js';
+import { Path, cruise, speedBoat, traffic, paraglider } from '../vehicles.js';
+import { birds, people, balloon, smoke } from '../life.js';
+import { chase } from '../chase.js';
+import { tk } from '../i18n.js';
 
 const riverZ = x => 55 * Math.sin(x / 240) + 18 * Math.sin(x / 83);
 const LAKE = { x: -260, r: 75 };
@@ -156,7 +161,7 @@ export function buildValley(kit, settings) {
 
   // ---------------------------------------------------------------- pedras no rio e na encosta
   for (let i = 0; i < 40; i++) {
-    const x = -220 + R() * 520, z = riverZ(x) + (R() - 0.5) * 40;
+    const x = -220 + R() * 520, z = riverZ(x) + (R() < 0.5 ? -1 : 1) * (10.5 + R() * 10); // meio do rio livre: a lancha passa
     const s = 0.8 + R() * 3.2;
     kit.rock('rockGray', x, H(x, z) + s * 0.15, z, s * 1.4, s, s * 1.2);
   }
@@ -171,7 +176,7 @@ export function buildValley(kit, settings) {
     const h = H(x, z);
     if (h < 1.5 || h > 230) return false;
     const slope = Math.abs(H(x + 3, z) - H(x - 3, z)) + Math.abs(H(x, z + 3) - H(x, z - 3));
-    return slope < 11 && Math.abs(x - BRIDGE_X) > 8 && Math.hypot(x - 30, z - riverZ(30) - 48) > 9;
+    return slope < 11 && Math.abs(x - BRIDGE_X) > 8 && Math.hypot(x - 30, z - riverZ(30) - 48) > 9 && Math.hypot(x - 50, z - riverZ(50) - 38) > 12;
   };
   for (const p of scatter(R, Math.round(700 * veg), -620, -620, 620, 620, (x, z) => okTree(x, z) && fbm(x / 120, z / 120, 2, 21) > -0.15)) {
     trees.push({ ...p, s: 0.8 + R() * 0.8, type: R() < 0.82 ? 'pine' : 'oak' });
@@ -198,8 +203,53 @@ export function buildValley(kit, settings) {
     relays.push({ x: x - 1.6, y: padY + 7.6, z: z - 1.6 });
   }
 
+  // ---------------------------------------------------------------- vida: lancha no rio, carros na ponte, balões
+  const run = [];
+  for (let x = -205; x <= 400; x += 22) run.push(V(x, 0, riverZ(x) + 4.2));
+  run.push(V(414, 0, riverZ(414)));
+  for (let x = 400; x >= -205; x -= 22) run.push(V(x, 0, riverZ(x) - 4.2));
+  run.push(V(-240, 0, rz0 - 24), V(-275, 0, rz0 - 26), V(-300, 0, rz0), V(-275, 0, rz0 + 26), V(-240, 0, rz0 + 24));
+  const boat = cruise(kit, speedBoat('#f0f0ec', '#1f5fc4'), { path: new Path(run, { step: 2 }), speed: 13, offset: 175, y: 0.1, bob: 0.1, lean: 1.4, pitch: 0.08, boxes: [[3.4, 0.6, 1.0, -0.2, 0.6, 0]], wake: { rate: 30, back: 3.4, spread: 2.2, size: 0.7, up: 2 } });
+  kit.sounds.push({ pos: boat.position, kind: 'engine', level: 0.6, pitch: 0.4, slip: 0, range: 110 });
+  {
+    const rz = riverZ(BRIDGE_X), pts = [], y = 26.76; // retorno dentro da montanha, fora da vista
+    for (let z = -140; z <= 140; z += 28) pts.push(V(BRIDGE_X + 1.8, y, rz + z));
+    for (let z = 140; z >= -140; z -= 28) pts.push(V(BRIDGE_X - 1.8, y, rz + z));
+    traffic(kit, { path: new Path(pts, { step: 1 }), n: 9, speed: 12 });
+  }
+  balloon(kit, { x: 10, y: 95, z: riverZ(10) + 20, r: 9 });
+  balloon(kit, { x: -150, y: 135, z: riverZ(-150) - 30, r: 8, colors: ['#2f6fb0', '#f4f4f0'] });
+  balloon(kit, { x: 250, y: 115, z: riverZ(250) + 10, r: 8, colors: ['#3a9a50', '#f0c23a', '#f4f4f0'] });
+  birds(kit, { x: peak.x, y: padY + 26, z: peak.z, r: 60, n: 7, size: 2.6, speed: 9, color: '#3a2a1c', tip: '#120d0a', flap: 2 });
+  birds(kit, { x: -240, y: 24, z: rz0, r: 40, n: 14 });
+  {
+    // parapente em espiral perto do pico, sempre acima do terreno
+    const pts = [];
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, x = peak.x + Math.cos(a) * 95, z = peak.z + Math.sin(a) * 95; pts.push(V(x, Math.max(H(x, z) + 30, padY - 40 + Math.sin(a) * 22), z)); }
+    cruise(kit, paraglider(), { path: new Path(pts, { step: 3 }), speed: 9, lean: 1.5, boxes: [[0.9, 0.5, 3.6, 0, 6.2, 0], [0.4, 0.6, 0.3, 0, 0.5, 0]] });
+  }
+  // acampamento na margem, ao lado da cabana
+  {
+    const camp = [[46, 34, '#e8641e'], [53, 38, '#2f6fb0'], [47, 43, '#d8b020']];
+    for (const [x, dz, color] of camp) {
+      const z = riverZ(x) + dz, m = new Model(), g = new THREE.CylinderGeometry(1.5, 1.5, 3, 3, 1);
+      m.geo(color, g, 0, 0.72, 0, { rx: -Math.PI / 2 });
+      const tent = spawnModel(kit, m.build());
+      tent.position.set(x, H(x, z), z); tent.rotation.y = x;
+      kit.collider({ type: 'cuboid', hx: 1, hy: 0.9, hz: 1.4 }, x, H(x, z) + 0.8, z, new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), x));
+    }
+    const fx = 49.5, fz = riverZ(49.5) + 37.5, fy = H(fx, fz);
+    for (let i = 0; i < 6; i++) kit.rock('rockGray', fx + Math.cos(i * 1.05) * 0.7, fy + 0.08, fz + Math.sin(i * 1.05) * 0.7, 0.3, 0.24, 0.3);
+    smoke(kit, { x: fx, y: fy + 0.25, z: fz, rate: 5, size: 0.45, grow: 0.9, vy: 1.7, life: 3, a: 0.24, near: 160, fire: true });
+    people(kit, [[1.6, 0.4], [-1.4, 0.9], [0.3, -1.7], [-8, -12]].map(([dx, dz]) => ({ x: fx + dx, z: fz + dz })));
+    const cz = riverZ(30) + 48;
+    smoke(kit, { x: 32.5, y: H(30, cz) + 7.4, z: cz + 1, rate: 3, size: 0.6, vy: 1.5, a: 0.22 });
+  }
+  const goal = chase(settings, { key: 'valley', targets: [boat.position], name: tk('LANCHA'), near: 7, mid: 14, far: 28, lift: 1 });
+
   const sx = -20, sz = riverZ(-20) + 32;
   return {
+    update: goal.update, onRespawn: goal.onRespawn,
     spawn: { pos: V(sx, H(sx, sz) + 0.25, sz), yaw: Math.PI * 0.5 },
     pilot: V(sx + 3, 0, sz + 3),
     relays,

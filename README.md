@@ -1,6 +1,6 @@
 # DiveProp
 
-Simulador de drone FPV em 3D que roda direto no navegador, com física realista, 9 cenários
+Simulador de drone FPV em 3D que roda direto no navegador, com física realista, 12 cenários
 e tudo configurável. Joga com controle de videogame (PS3, PS4, PS5, Xbox, Switch), com
 rádio FPV de verdade ou com os sticks na tela do celular. 100% gratuito, sem instalar nada.
 
@@ -9,14 +9,15 @@ rádio FPV de verdade ou com os sticks na tela do celular. 100% gratuito, sem in
 *(Antes se chamava FPVsim.)*
 
 > **English:** DiveProp is a free FPV drone simulator that runs in your browser — realistic
-> physics, 9 maps (abandoned factory and power plant with hollow chimneys and a ladder-dive
-> stairwell, mountains, race track, beach, quarry, indoor gym…) and every parameter tunable.
+> physics, 12 maps (neon city at night, red-rock canyon with a steam train, drift track, abandoned
+> factory and power plant with hollow chimneys and a ladder-dive stairwell, mountains, race
+> track, beach…), moving cars, trains and boats to chase for points, and every parameter tunable.
 > Play with a gamepad (PS3/PS4/PS5, Xbox, Switch), a real FPV radio over USB (EdgeTX/OpenTX
 > joystick mode), the on-screen sticks on your phone, or put the phone in a VR box (split-screen
 > mode) with a Bluetooth controller. The game is in English whenever your
 > browser isn't set to Portuguese (or switch it on the main menu / Settings → Audio / Game).
 > Mode 2 controls: left stick throttle/yaw, right stick pitch/roll · **R1/RB** arm ·
-> **△/Y** reset · **□/X** camera · **L1/LB** flight mode (start in Angle) · hold **✕/A** for
+> **△/Y** reset · **□/X** camera · **L1/LB** flight mode (start in Easy) · hold **✕/A** for
 > turtle mode. Keyboard: W/S throttle, A/D yaw, arrows pitch/roll, Space to arm.
 
 ![Campos e Árvores](docs/fields.jpg)
@@ -31,7 +32,8 @@ rádio FPV de verdade ou com os sticks na tela do celular. 100% gratuito, sem in
 
 **No celular ou tablet:** abra o link, deite o aparelho e use os sticks na tela — o esquerdo é
 throttle (fica onde você soltar) e yaw, o direito é pitch e roll; toque em **ARMAR** com o
-throttle embaixo. O celular já começa no modo Angle e no gráfico Baixo. No Android,
+throttle embaixo. O celular já começa no modo Fácil (solte os sticks e o drone para no ar) e no
+gráfico Baixo. No Android,
 "Adicionar à tela inicial" abre o jogo em tela cheia. Um controle Bluetooth também funciona.
 
 **Óculos VR (VR box):** no menu de pausa, ligue **Óculos VR** — a tela se divide em duas imagens
@@ -40,7 +42,9 @@ tela não apaga. Conecte um controle por Bluetooth (PS4, PS5, Xbox…), coloque 
 box e voe. Tamanho, distância entre as imagens e correção da lente ficam em
 Configurações → Câmera.
 
-Nunca voou FPV? Aperte **L1** para trocar para o modo **Angle**, que nivela o drone sozinho.
+Nunca voou FPV? Aperte **L1** (ou **M** no teclado) até aparecer **FÁCIL**: o drone segura a
+altura e para no ar quando você solta os sticks. Depois tente o **Angle**, que nivela sozinho
+mas deixa o throttle com você.
 No modo **Acro** (padrão) o drone fica no ângulo em que você deixar, como os drones reais
 de freestyle.
 
@@ -57,7 +61,7 @@ de freestyle.
 | R1 / RB | Armar / desarmar (throttle embaixo) |
 | △ / Y | Resetar o drone |
 | □ / X | Câmera: FPV → terceira pessoa → linha de visada |
-| L1 / LB | Modo de voo: Acro → Angle → Horizon |
+| L1 / LB | Modo de voo: Acro → Angle → Horizon → Fácil |
 | ✕ / A (segurar) | Turtle mode (desvirar depois de capotar) |
 | D-pad ↑ / ↓ | Ângulo da câmera (uptilt) |
 | D-pad ← / → | FOV |
@@ -103,11 +107,17 @@ Ajuste ou teste em **Configurações → Controle → Vibração**. Rádios FPV 
 
 ## Cenários
 
+Em nove cenários há um alvo para **perseguir**: fique perto do carro, do trem, da lancha ou do
+helicóptero para somar pontos e bater seu recorde. As mensagens na tela e a seta podem ser
+desligadas em Configurações → Áudio / Jogo.
+
 | | |
 |---|---|
+| ![Cidade Neon](docs/neon.jpg) **Cidade Neon** — metrópole à noite com letreiros, monotrilho, roda-gigante, passarelas entre torres, aerotáxis e um prédio oco de 86 m para mergulhar. | ![Cânion](docs/canyon.jpg) **Cânion** — arcos e agulhas de rocha vermelha, rio no fundo, vila de faroeste e um trem a vapor que cruza duas pontes de madeira. |
+| ![Pista de Drift](docs/drift.jpg) **Pista de Drift** — três carros de lado em fila, fumaça, arquibancadas cheias, boxes e passarela. | ![Drift na praia](docs/beach-drift.jpg) **Drift na praia** — um carro de lado na areia, com plateia em volta. |
 | ![Fábrica](docs/factory.jpg) **Fábrica Abandonada** — galpão de tijolos com janelas quebradas e telhado furado, treliças, mezanino, contêineres e tanques. | ![Chaminé](docs/chimney.jpg) **A chaminé** — 50 m de altura, oca: entre por cima, mergulhe por dentro e saia pela porta na base. |
 | ![Dentro da chaminé](docs/chimney-dive.jpg) **Mergulho na chaminé** | ![Prédio](docs/tower.jpg) **Prédio Inacabado** — esqueleto de 12 andares, andaime, guindaste de 56 m e estacionamento. |
-| ![Pista](docs/race.jpg) **Pista de Corrida** — 10 portões grandes (3,3 × 3 m), cronômetro e melhor volta salva. | ![Campos](docs/fields.jpg) **Campos e Árvores** — fazenda, celeiro vazado, floresta, fios de alta tensão e lago. |
+| ![Pista](docs/race.jpg) **Pista de Corrida** — 10 portões grandes (3,3 × 3 m), cronômetro, melhor volta salva e um drone rival no ritmo do seu recorde. | ![Campos](docs/fields.jpg) **Campos e Árvores** — fazenda, celeiro vazado, floresta, fios de alta tensão e lago. |
 | ![Praia](docs/beach.jpg) **Praia** — enseada com mar, coqueiros, píer de madeira (voe entre os pilares), farol num rochedo e barcos. | ![Vale](docs/valley.jpg) **Vale nas Montanhas** — montanhas de até ~400 m com plataforma no pico para dives longos (com repetidora de vídeo), rio, cachoeira caindo num lago, ponte alta e pinheiros. |
 | ![Pedreira](docs/quarry.jpg) **Pedreira** — cava em bancadas com lago no fundo, duas torres de resfriamento ocas de ~90 m (entre por baixo, entre os pilares, e saia pelo topo), britador, esteiras e caminhões. | ![Ginásio](docs/gym.jpg) **Ginásio Indoor** — pista de tiny whoop cronometrada, arquibancada, cordas e cestas de basquete (passe pelo aro!). |
 | ![Usina](docs/plant.jpg) **Usina Abandonada** — duas chaminés ocas de 85 e 100 m, galeria da esteira para voar por dentro, caldeira e salão das turbinas. | ![Poço da escada](docs/stairwell.jpg) **Ladder dive** — torre de escada de 20 andares com poço aberto: entre pelo telhado, mergulhe pelo meio da escada e saia pela porta do térreo. |
@@ -132,7 +142,7 @@ guarde a senha. Sem conta, tudo continua salvo no navegador.
   motores, passo da hélice (limita a velocidade final), arrasto por eixo, arrasto dos
   rotores, densidade do ar, gravidade, propwash, efeito solo, vento e rajadas, bateria
   (células, mAh, resistência interna → *voltage sag*), colisões e crash.
-- **Controladora**: Acro / Angle / Horizon, airmode, idle, PID (P, I, D, feedforward),
+- **Controladora**: Acro / Angle / Horizon / Fácil, airmode, idle, PID (P, I, D, feedforward),
   filtros, ruído do gyro.
 - **Câmera**: uptilt, FOV, fisheye, vídeo analógico (ruído, estática, perde sinal longe ou
   atrás de paredes) ou digital, vibração, terceira pessoa e linha de visada.
@@ -220,7 +230,12 @@ src/osd.js         OSD estilo Betaflight
 src/render.js      renderizador, pós-processamento FPV, resolução dinâmica
 src/assets.js      materiais (texturas CC0) e céus HDRI
 src/kit.js         ferramentas de montagem: caixas, terreno, árvores, grama, colisores
-src/scenes/*.js    os 9 cenários (raceTrack.js = portões + cronômetro reaproveitável)
+src/movers.js      objetos que se mexem (com colisão), caminhos e frotas
+src/vehicles.js    carros, trem, barcos, aeronaves, tratores e animais
+src/life.js        pessoas, pássaros, bandeiras, balões, fogo e luzes
+src/particles.js   fumaça, poeira e respingos
+src/chase.js       perseguição: alvo, pontos e recorde
+src/scenes/*.js    os 12 cenários (raceTrack.js = portões + cronômetro reaproveitável)
 scripts/           download das texturas e publicação
 PROMPT.md          a especificação usada para construir o jogo + a decisão app × site
 ```

@@ -65,7 +65,11 @@ export class TouchControls {
     this.leftKnob = this.bindStick(left, (x, y) => {
       this.sticks.yaw = x;
       this.sticks.throttle = (1 - y) / 2;
-    }, () => { this.sticks.yaw = 0; return [0, 1 - 2 * this.sticks.throttle]; });
+    }, () => {
+      this.sticks.yaw = 0;
+      if (this.easy()) this.sticks.throttle = 0.5; // modo Fácil: soltar = parar na altura
+      return [0, 1 - 2 * this.sticks.throttle];
+    });
     this.bindStick(right, (x, y) => {
       this.sticks.roll = x;
       this.sticks.pitch = -y;
@@ -130,6 +134,19 @@ export class TouchControls {
     return knob;
   }
 
+  setThrottle(v) {
+    this.sticks.throttle = v;
+    this.placeKnob(this.leftKnob, 0, 1 - 2 * v);
+  }
+
+  easy() { return this.game.settings.get('fc.mode') === 'easy'; }
+
+  /** Throttle de volta ao repouso (embaixo; no modo Fácil, no meio). */
+  resetThrottle() {
+    this.sticks.throttle = this.easy() ? 0.5 : 0;
+    this.placeKnob(this.leftKnob, this.sticks.yaw, 1 - 2 * this.sticks.throttle);
+  }
+
   placeKnob(knob, x, y) {
     // translate em % é do próprio knob, que tem 36% da base: meia base = 139% do knob
     knob.style.transform = `translate(${(x * 139).toFixed(1)}%, ${(y * 139).toFixed(1)}%)`;
@@ -153,6 +170,11 @@ export class TouchControls {
     const size = g.settings.get('input.touchSize') ?? 1;
     if (size !== this.last.size) { this.root.style.setProperty('--ts', size); this.last.size = size; }
     if (!show) return;
+    const easy = this.easy();
+    if (easy !== this.last.easy) {
+      this.last.easy = easy;
+      if (easy || !g.drone?.armed) this.resetThrottle();
+    }
     const armed = !!g.drone?.armed;
     if (armed !== this.last.armed) {
       this.last.armed = armed;

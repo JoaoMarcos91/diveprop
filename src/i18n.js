@@ -25,6 +25,9 @@ export function setLang(l) {
 
 export function getLang() { return lang; }
 
+/** Só marca um texto para tradução (quem mostra chama t() depois). */
+export const tk = s => s;
+
 export function t(s, vars) {
   if (s == null || !/[A-Za-zÀ-ú]/.test(s)) return s; // números e símbolos ("60", "2×") não traduzem
   let out = s;

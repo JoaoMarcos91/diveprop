@@ -1,6 +1,11 @@
 // Cenário: Prédio Inacabado — esqueleto de concreto de 12 andares, andaime, guindaste de torre,
 // prédios vizinhos, ruas e estacionamento. Ótimo para "dives".
 import { V, wall, car, scatter } from './common.js';
+import { Model, Path, spawnModel } from '../movers.js';
+import { traffic, flyHelicopter } from '../vehicles.js';
+import { people, walkers, birds, smoke } from '../life.js';
+import { chase } from '../chase.js';
+import { tk } from '../i18n.js';
 
 export function buildTower(kit, settings) {
   const veg = settings.get('graphics.vegetation');
@@ -21,8 +26,8 @@ export function buildTower(kit, settings) {
   const carColors = ['carRed', 'carGrey', 'carWhite', 'carBlue'];
   for (let i = 0; i < 7; i++) if (R() < 0.75) car(kit, 15.4 + i * 4.8, 0.05, 30, Math.PI / 2, carColors[i % 4]);
   for (let i = 0; i < 7; i++) if (R() < 0.6) car(kit, 15.4 + i * 4.8, 0.05, 14, -Math.PI / 2, carColors[(i + 1) % 4]);
-  car(kit, -30, 0.05, 50, 0, 'carGrey');
-  car(kit, 20, 0.05, -54, Math.PI, 'carWhite');
+  car(kit, -30, 0.05, 47.3, 0, 'carGrey');
+  car(kit, 20, 0.05, -47.3, Math.PI, 'carWhite');
 
   // ---------------------------------------------------------------- esqueleto de concreto
   const FLOORS = 12, FH = 3.2;
@@ -95,24 +100,23 @@ export function buildTower(kit, settings) {
     kit.box('concrete', cx, 0.6, cz, 4, 1.2, 4);
     kit.box('paintYellow', cx, top + 0.4, cz, 2.4, 0.8, 2.4);
     kit.box('glass', cx + 1.5, top - 1.2, cz + 0.4, 1.6, 2.0, 1.6);
-    // lança (para -X, por cima do prédio) e contra-lança
-    const jib = 46;
-    for (const oz of [-0.6, 0.6]) kit.beam('paintYellow', V(cx, top + 0.8, cz + oz), V(cx - jib, top + 0.8, cz + oz), 0.05, { square: true });
-    kit.beam('paintYellow', V(cx, top + 2.2, cz), V(cx - jib, top + 1.4, cz), 0.05, { square: true });
-    for (let x = 0; x < jib; x += 2.5) {
-      kit.beam('paintYellow', V(cx - x, top + 0.8, cz - 0.6), V(cx - x - 1.25, top + 2.2 - x * 0.017, cz), 0.02, { square: true, collide: false });
-      kit.beam('paintYellow', V(cx - x, top + 0.8, cz + 0.6), V(cx - x - 1.25, top + 2.2 - x * 0.017, cz), 0.02, { square: true, collide: false });
-    }
-    for (const oz of [-0.6, 0.6]) kit.beam('paintYellow', V(cx, top + 0.8, cz + oz), V(cx + 14, top + 0.8, cz + oz), 0.06, { square: true });
-    kit.box('concrete', cx + 12, top - 0.4, cz, 2.5, 2.4, 1.6);
-    kit.box('paintYellow', cx, top + 4.5, cz, 0.6, 7, 0.6);
-    kit.beam('black', V(cx, top + 8, cz), V(cx - jib, top + 1.6, cz), 0.025, { seg: 4 });
-    kit.beam('black', V(cx, top + 8, cz), V(cx + 13, top + 1, cz), 0.025, { seg: 4 });
-    // carrinho, cabo e gancho
-    const hx = cx - 30;
-    kit.box('steel', hx, top + 0.4, cz, 1.2, 0.5, 1.4);
-    kit.beam('black', V(hx, top + 0.2, cz), V(hx, 14, cz), 0.03, { seg: 4 });
-    kit.box('paintYellow', hx, 13.6, cz, 0.8, 0.8, 0.5);
+    // parte de cima giratória: lança, contra-lança, carrinho e carga pendurada (gira devagar)
+    const jib = 46, Y = '#e0a818', m = new Model();
+    for (const oz of [-0.6, 0.6]) m.beam(Y, [14, 0.8, oz], [-jib, 0.8, oz], 0.07);
+    m.beam(Y, [0, 2.2, 0], [-jib, 1.4, 0], 0.07);
+    for (let x = 0; x < jib; x += 2.5) for (const oz of [-0.6, 0.6]) m.beam(Y, [-x, 0.8, oz], [-x - 1.25, 2.2 - x * 0.017, 0], 0.03, 3).beam(Y, [-x - 1.25, 2.2 - x * 0.017, 0], [-x - 2.5, 0.8, oz], 0.03, 3);
+    m.box('#8d8d88', 12, -0.4, 0, 2.5, 2.4, 1.6).box(Y, 0, 4.5, 0, 0.6, 7, 0.6).beam('#1c1c1e', [0, 8, 0], [-jib, 1.6, 0], 0.03, 3).beam('#1c1c1e', [0, 8, 0], [13, 1, 0], 0.03, 3);
+    m.box('#1f3038', 1.5, -1.2, 1.2, 1.6, 2.0, 1.5).box('#4a4d52', -30, 0.4, 0, 1.2, 0.5, 1.4).box('!#ff3020', -jib, 1.8, 0, 0.35, 0.35, 0.35).box('!#ff3020', 0, 8.2, 0, 0.35, 0.35, 0.35);
+    const top2 = spawnModel(kit, m.build());
+    top2.position.set(cx, top, cz);
+    kit.movers.add({ obj: top2, boxes: [[(jib + 14) / 2, 0.7, 0.65, (14 - jib) / 2, 1.4, 0], [1.25, 1.2, 0.8, 12, -0.4, 0], [0.3, 3.2, 0.3, 0, 5, 0], [0.8, 1, 0.75, 1.5, -1.2, 1.2]], update(dt, t) { top2.rotation.y = Math.sin(t * 0.045) * 1.5; } });
+    // carga: feixe de vigas que balança com o giro
+    const lm = new Model();
+    lm.beam('#1c1c1e', [0, 0, 0], [0, -9, 0], 0.035, 4).beam('#1c1c1e', [0, -9, 0], [2.4, -11, 0], 0.025, 3).beam('#1c1c1e', [0, -9, 0], [-2.4, -11, 0], 0.025, 3);
+    for (let i = 0; i < 5; i++) lm.box('#9a4a2c', 0, -11.2 - Math.floor(i / 3) * 0.32, (i % 3 - 1) * 0.36 + (i > 2 ? 0.18 : 0), 6.4, 0.28, 0.3);
+    const load = spawnModel(kit, lm.build(), { parent: top2 });
+    load.position.set(-30, 0.2, 0);
+    kit.movers.add({ obj: load, boxes: [[3.2, 0.32, 0.55, 0, -11.35, 0], [0.05, 4.5, 0.05, 0, -4.5, 0]], update(dt, t) { load.rotation.set(Math.sin(t * 0.9) * 0.09, Math.sin(t * 0.21) * 0.9, Math.sin(t * 0.7) * 0.05); } });
   }
 
   // ---------------------------------------------------------------- vizinhos
@@ -127,14 +131,14 @@ export function buildTower(kit, settings) {
     kit.box('steel', x + (R() - 0.5) * w * 0.5, h + 1.6, z + (R() - 0.5) * d * 0.5, 3, 1.6, 2);
   }
   // postes de luz
-  for (let x = -50; x <= 50; x += 20) for (const z of [46.5, -46.5]) {
+  for (let x = -50; x <= 50; x += 20) for (const z of [46, -46]) {
     kit.cyl('steel', x, 4, z, 0.08, 0.12, 8, { seg: 6 });
     kit.box('steel', x, 7.9, z + (z > 0 ? 0.8 : -0.8), 0.2, 0.15, 1.6);
   }
 
   // ---------------------------------------------------------------- vegetação
   const trees = [];
-  for (let x = -48; x <= 48; x += 12) for (const z of [47.5, -47.5]) trees.push({ x: x + 6, z, y: 0.1, s: 0.75 + R() * 0.3, type: 'oak' });
+  for (let x = -48; x <= 48; x += 12) for (const z of [44.7, -44.7]) trees.push({ x: x + 6, z, y: 0.1, s: 0.75 + R() * 0.3, type: 'oak' });
   for (const p of scatter(R, Math.round(160 * veg), -380, -380, 380, 380, (x, z) => Math.abs(x) > 130 || Math.abs(z) > 130)) trees.push({ ...p, s: 0.9 + R() * 0.6, type: R() < 0.6 ? 'oak' : 'pine' });
   for (const p of scatter(R, Math.round(30 * veg), -50, -40, 50, 40, (x, z) => (Math.abs(x) > 16 || Math.abs(z) > 12) && !(x > 8 && x < 52 && z > 5 && z < 40) && Math.hypot(x - 22, z + 4) > 4)) trees.push({ ...p, y: 0, s: 0.5 + R() * 0.6, type: 'bush' });
   kit.trees(trees);
@@ -144,7 +148,31 @@ export function buildTower(kit, settings) {
     kit.grass(pts, { dry: 0.3 });
   }
 
+  // ---------------------------------------------------------------- vida: trânsito, gente, helicóptero
+  const ring = (hx, hz, cw) => { // volta no quarteirão pelas quatro ruas, com esquinas arredondadas
+    const r = 7, pts = [];
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {
+      const ax = sx * hx, az = sz * hz, first = sx === sz; // chega por z nas esquinas (1,1) e (-1,-1)
+      const A = V(ax - (first ? sx * r : 0), 0, az - (first ? 0 : sz * r)), B = V(ax - (first ? 0 : sx * r), 0, az - (first ? sz * r : 0));
+      const n = V(ax - sx * r * 0.3, 0, az - sz * r * 0.3);
+      pts.push(A, n, B);
+      const L = first ? 2 * hz : 2 * hx, k = Math.floor(L / 14);
+      for (let i = 1; i < k; i++) { const u = r + (L - 2 * r) * i / k; pts.push(first ? V(ax, 0, az - sz * u) : V(ax - sx * u, 0, az)); }
+    }
+    return new Path((cw ? pts.reverse() : pts), { step: 1, y: () => 0.07 });
+  };
+  traffic(kit, { path: ring(64.8, 54.8), n: 13, speed: 11 });
+  traffic(kit, { path: ring(59.3, 49.6, true), n: 9, speed: 9, kinds: ['hatch', 'van', 'sedan'] });
+  walkers(kit, Array.from({ length: 8 }, (_, i) => { const z = i % 2 ? 45.6 : -45.6, x = -48 + i * 11; return { a: V(x, 0, z), b: V(x + 24, 0, z), y: 0.18, v: 1.1 + R() * 0.5 }; }));
+  // operários nos andares e no térreo
+  people(kit, [[-6, 2, 3], [7, 2, -5], [9, 5, 3], [-9, 5, 5], [6, 8, 6], [8, 11, -3], [3, 11, 5], [-9, 8, -4], [-18, 0, 15], [-14, 0, 14], [19, 0, 2]].map(([x, f, z]) => ({ x, y: f ? f * FH + 0.13 : 0.05, z })));
+  smoke(kit, { x: -95, y: 49.5, z: 66, rate: 3, size: 1.2, a: 0.22, color: [0.8, 0.8, 0.82] });
+  birds(kit, { x: -60, y: 42, z: 20, r: 26, n: 12, size: 0.7, color: '#8a8f98', tip: '#4a4e55' });
+  const heli = flyHelicopter(kit, { path: new Path([[-70, 62, 60], [0, 48, 72], [72, 56, 50], [88, 70, -20], [50, 78, -78], [-30, 70, -84], [-92, 56, -30]].map(p => V(...p)), { step: 2 }), speed: 13 });
+  const goal = chase(settings, { key: 'tower', targets: [heli.position], name: tk('HELICÓPTERO'), near: 11, mid: 18, far: 32, lift: 1.7 });
+
   return {
+    update: goal.update, onRespawn: goal.onRespawn,
     spawn: { pos: V(-20, 0.3, 28), yaw: 0.35 },
     pilot: V(-24, 0, 32),
     orbit: 70,

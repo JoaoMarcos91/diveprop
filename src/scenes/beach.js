@@ -3,8 +3,14 @@
 import * as THREE from 'three';
 import { fbm } from '../kit.js';
 import { V, smooth, scatter, gableEnd } from './common.js';
+import { Model, Path, spawnModel } from '../movers.js';
+import { driftCar, driftMarks, cruise, jetSki, speedBoat, cone, placeStill, person } from '../vehicles.js';
+import { birds, people, walkers, flags } from '../life.js';
+import { chase } from '../chase.js';
 
 const shoreZ = x => -20 + 14 * Math.sin(x / 95) + 6 * Math.sin(x / 31);
+// pista de drift na areia: fica livre de guarda-sóis, pedras e coqueiros
+const inDrift = (x, dz) => x > -34 && x < 112 && dz > 3 && dz < 42;
 const HEAD = { x: 210, z: -40 }; // promontório do farol
 
 export function buildBeach(kit, settings) {
@@ -109,7 +115,7 @@ export function buildBeach(kit, settings) {
     const s = 2 + R() * 6;
     kit.rock('rockGray', x, H(x, z) + s * 0.15, z, s * (1 + R() * 0.6), s * (0.6 + R() * 0.5), s * (0.8 + R() * 0.6));
   }
-  for (const p of scatter(R, 14, -300, -60, 150, 30, (x, z) => { const dz = z - shoreZ(x); return dz > -6 && dz < 6 && Math.abs(x + 70) > 12; })) {
+  for (const p of scatter(R, 14, -300, -60, 150, 30, (x, z) => { const dz = z - shoreZ(x); return dz > -6 && dz < 6 && Math.abs(x + 70) > 12 && !inDrift(x, dz); })) {
     const s = 0.8 + R() * 2;
     kit.rock('rockGray', p.x, H(p.x, p.z) + s * 0.1, p.z, s * 1.4, s, s * 1.2);
   }
@@ -127,7 +133,7 @@ export function buildBeach(kit, settings) {
   const beachSpot = (x, dzMin, dzMax) => { const z = shoreZ(x) + dzMin + R() * (dzMax - dzMin); return V(x, H(x, z), z); };
   // guarda-sóis e cadeiras
   for (let i = 0; i < 22; i++) {
-    const x = -260 + R() * 360;
+    const x = -260 + R() * 222;
     if (Math.abs(x + 70) < 10) continue;
     const p = beachSpot(x, 10, 34);
     kit.cyl('steel', p.x, p.y + 1.1, p.z, 0.03, 0.03, 2.2, { seg: 5, collide: false });
@@ -165,7 +171,7 @@ export function buildBeach(kit, settings) {
 
   // ---------------------------------------------------------------- vegetação
   const trees = [];
-  for (const p of scatter(R, Math.round(190 * veg), -500, -60, 420, 140, (x, z) => { const dz = z - shoreZ(x); return dz > 22 && dz < 85 && Math.abs(x + 70) > 8 && Math.hypot(x - HEAD.x, (z - HEAD.z) * 1.3) > 55; })) {
+  for (const p of scatter(R, Math.round(190 * veg), -500, -60, 420, 140, (x, z) => { const dz = z - shoreZ(x); return dz > 22 && dz < 85 && !inDrift(x, dz) && Math.abs(x + 70) > 8 && Math.hypot(x - HEAD.x, (z - HEAD.z) * 1.3) > 55; })) {
     trees.push({ ...p, s: 0.85 + R() * 0.45, type: 'palm' });
   }
   for (const p of scatter(R, Math.round(120 * veg), -550, -50, 550, 160, (x, z) => { const dz = z - shoreZ(x); return dz > 55 && dz < 110; })) trees.push({ ...p, s: 0.6 + R() * 0.7, type: 'bush' });
@@ -177,9 +183,72 @@ export function buildBeach(kit, settings) {
     kit.grass(scatter(R, Math.round(4000 * veg), -320, -40, 200, 120, (x, z) => { const dz = z - shoreZ(x); return dz > 46 && dz < 100; }).map(p => ({ ...p, s: 0.6 + R() * 0.5 })), { dry: 0.4 });
   }
 
+  // ---------------------------------------------------------------- drift na areia
+  const P = (x, dz) => V(x, 0, shoreZ(x) + dz);
+  const path = new Path([[-20, 15], [-6, 9], [14, 10], [34, 7], [56, 11], [78, 8], [96, 14], [102, 26], [90, 36], [73, 32], [62, 20], [46, 16], [38, 24], [35, 35], [23, 39], [12, 33], [11, 22], [2, 19], [-7, 28], [-20, 31], [-28, 23]].map(p => P(...p)), { y: H });
+  const marks = driftMarks(kit, { len: 260, width: 0.26, color: [0.30, 0.22, 0.13], alpha: 0.5 });
+  const drift = driftCar(kit, { path, color: '#e8541e', stripe: '#f4f4f0', ground: H, marks, dust: [1.0, 0.88, 0.67], dustSize: 1.15, dustAlpha: 0.62, loose: 0.45, vmin: 8.5, vmax: 19, grip: 9, angle: 0.9 });
+  placeStill(kit, cone(), [[-25, 9], [108, 20], [105, 33], [68, 25], [48, 25], [18, 14], [-14, 21]].map(p => { const v = P(...p); return { x: v.x, z: v.z, s: 1.5 }; }));
+  // plateia atrás da corda, barracas e bandeiras
+  const crowd = [];
+  for (let i = 0; i < 26; i++) { const x = 6 + i * 2.6 + R(), z = shoreZ(x) + 41.6 + R() * 1.6; if (Math.abs(x - 60) > 3.2) crowd.push({ x, z, ry: Math.PI / 2 + (R() - 0.5) * 0.7 }); }
+  people(kit, crowd, { jump: 0.22 });
+  for (let i = 0; i < 9; i++) { const a = P(4 + i * 9, 40.6), b = P(13 + i * 9, 40.6); if (i < 8) kit.beam('canvasRed', V(a.x, H(a.x, a.z) + 0.9, a.z), V(b.x, H(b.x, b.z) + 0.9, b.z), 0.02, { seg: 4, collide: false }); kit.cyl('paintWhite', a.x, H(a.x, a.z) + 0.5, a.z, 0.04, 0.05, 1, { seg: 6 }); }
+  const fl = [];
+  for (const [x, dz, color, color2] of [[-34, 38, '#e8541e', '#f4f4f0'], [0, 41, '#e8b22a'], [40, 42, '#2f6fb0', '#f4f4f0'], [82, 41, '#d8433a'], [112, 36, '#e8541e', '#f4f4f0'], [25, 24.5, '#d8433a', '#e8b22a']]) {
+    const p = P(x, dz), y = H(p.x, p.z), h = x === 25 ? 8.4 : 5;
+    kit.cyl('steel', p.x, y + h / 2, p.z, 0.04, 0.06, h, { seg: 6 });
+    fl.push({ x: p.x, y: y + h, z: p.z, w: 2.2, h: 1.2, color, color2, ry: 0.5 });
+  }
+  flags(kit, fl);
+
+  // ---------------------------------------------------------------- mar: jet skis, lancha com banana boat, navio
+  const sea = (pts) => new Path(pts.map(([x, off]) => V(x, 0, shoreZ(x) - off)), { step: 1.5 });
+  const ski = [[1.25, 0.4, 0.4, 0, 0.35, 0], [0.3, 0.45, 0.3, -0.35, 1.1, 0]];
+  const wk = { rate: 22, back: 1.6, spread: 1.5, size: 0.45, up: 2.4 };
+  cruise(kit, jetSki(), { path: sea([[-30, 24], [0, 34], [22, 20], [48, 36], [82, 26], [92, 48], [50, 56], [10, 48], [-26, 52]]), speed: 13, y: 0.05, bob: 0.13, lean: 1.3, pitch: 0.1, boxes: ski, wake: wk });
+  cruise(kit, jetSki('#d8433a'), { path: sea([[-190, 30], [-150, 40], [-118, 26], [-104, 50], [-140, 66], [-186, 56]]), speed: 11, offset: 30, y: 0.05, bob: 0.13, lean: 1.3, pitch: 0.1, boxes: ski, wake: wk });
+  const loop = sea([[-240, 90], [-120, 118], [0, 108], [110, 96], [150, 130], [90, 170], [-60, 176], [-220, 150]]);
+  const boat = [[3.4, 0.6, 1.0, -0.2, 0.6, 0]];
+  cruise(kit, speedBoat(), { path: loop, speed: 10, offset: 14, y: 0.1, bob: 0.16, lean: 0.6, pitch: 0.06, boxes: boat, wake: { rate: 26, back: 3.4, spread: 2.2, size: 0.8, up: 1.6 } });
+  {
+    const m = new Model();
+    m.geo('#f2c81e', new THREE.CapsuleGeometry(0.42, 4.6, 4, 10), 0, 0.35, 0, { rz: Math.PI / 2 });
+    ['#d8433a', '#2f6fb0', '#3a9a50', '#e8e8e4'].forEach((c, i) => person(m, 1.5 - i * 1.1, 0.72, 0, c, true, { cheer: i % 2 === 0 }));
+    m.box('#d8d8d0', 6.6, 0.45, 0, 8.2, 0.03, 0.03);
+    cruise(kit, m.build(), { path: loop, speed: 10, offset: 0, y: 0.05, bob: 0.2, lean: 1.4, boxes: [[2.7, 0.6, 0.45, 0, 0.7, 0]], wake: { rate: 8, back: 2.6, spread: 1, size: 0.4 } });
+  }
+  {
+    // cargueiro passando devagar no horizonte
+    const m = new Model();
+    m.profile('#26364a', [[-62, 0], [60, 0], [72, 11], [-64, 9]], 20, { bevel: 1.5 }).box('#8a2f28', 0, 0.6, 0, 122, 2.6, 19.2).box('#e8e6e0', -48, 16, 0, 14, 16, 17).box('#1b2730', -40.8, 21, 0, 0.6, 2.4, 15).cyl('#c8402e', -54, 28, 0, 2.4, 2.8, 8);
+    const C = ['#b04432', '#3d6b9e', '#5d7f48', '#c7782e', '#8a8f94', '#d8d4c8'];
+    for (let i = 0; i < 8; i++) for (let k = 0; k < 3; k++) for (let j = 0; j < 2 + (i * 7 + k * 3) % 3; j++) m.box(C[(i * 5 + k * 3 + j * 2) % 6], -32 + i * 11.6, 11.3 + j * 2.6, (k - 1) * 5.6, 11, 2.5, 5.2);
+    const ship = spawnModel(kit, m.build(), { shadow: false });
+    kit.movers.add({ obj: ship, update(dt, t) { ship.position.set(((t * 3.2 + 420) % 1100) - 550, Math.sin(t * 0.4) * 0.25 - 0.8, -330); ship.rotation.x = Math.sin(t * 0.33) * 0.006; } });
+  }
+
+  // ---------------------------------------------------------------- gente, gaivotas e pipa
+  const folks = [];
+  for (let i = 0; i < 26; i++) { const x = -250 + R() * 205; if (Math.abs(x + 70) < 5) continue; const p = beachSpot(x, 4, 34); folks.push({ x: p.x, z: p.z }); }
+  for (const s of [-2.4, 2.4]) for (const d of [-3, 2.6]) { const x = -30 + s, z = shoreZ(-30) + 22 + d; folks.push({ x, z, ry: d < 0 ? -Math.PI / 2 : Math.PI / 2 }); }
+  people(kit, folks);
+  walkers(kit, Array.from({ length: 9 }, (_, i) => { const x = -290 + i * 48 + R() * 20, off = 50 + (i % 3) * 2, a = V(x, 0, shoreZ(x) + off), b = V(x + 26, 0, shoreZ(x + 26) + off); return { a, b, v: i % 4 === 0 ? 2.9 : 1.2 + R() * 0.4 }; }), { ground: (x, z) => H(x, z) + 0.12 });
+  birds(kit, { x: -30, y: 14, z: shoreZ(-30) - 25, r: 26, n: 14, speed: 8 });
+  birds(kit, { x: 190, y: 40, z: -50, r: 32, n: 12, speed: 9 });
+  {
+    const m = new Model();
+    m.geo('#d8433a', new THREE.OctahedronGeometry(1, 0), 0, 0, 0, { sx: 0.8, sy: 1.15, sz: 0.06 }).geo('#e8b22a', new THREE.OctahedronGeometry(0.6, 0), 0, 0, 0, { sx: 0.8, sy: 1.15, sz: 0.14 });
+    for (let i = 1; i < 6; i++) m.box(i % 2 ? '#e8b22a' : '#2f6fb0', Math.sin(i) * 0.12, -1.1 - i * 0.42, 0, 0.3, 0.12, 0.03, { rz: i });
+    const kite = spawnModel(kit, m.build()), hand = P(-105, 30);
+    kit.movers.add({ obj: kite, update(dt, t) { kite.position.set(hand.x + 9 + Math.sin(t * 0.5) * 5, 21 + Math.sin(t * 0.83) * 3, hand.z - 9 + Math.sin(t * 0.37) * 3); kite.rotation.set(-0.5, 0.4 + Math.sin(t * 0.5) * 0.3, Math.sin(t * 1.7) * 0.25); } });
+  }
+
+  const goal = chase(settings, { key: 'beach', targets: [drift.pos] });
   const sx = -55, sz = shoreZ(-55) + 22;
   return {
-    spawn: { pos: V(sx, H(sx, sz) + 0.25, sz), yaw: 0.25 },
+    update: goal.update, onRespawn: goal.onRespawn,
+    spawn: { pos: V(sx, H(sx, sz) + 0.25, sz), yaw: -1.2 },
     pilot: V(sx + 3, 0, sz + 4),
     orbit: 60,
   };

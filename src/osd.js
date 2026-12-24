@@ -14,6 +14,7 @@ const MARKUP = `
   <div class="osd-br"><b data-k="speed"></b><span data-k="alt"></span></div>
   <div class="osd-fps" data-k="fps"></div>
   <div class="osd-msgs"></div>
+  <div class="osd-nav" style="display:none"><i>➤</i><span></span></div>
   <div class="osd-stick l"><i></i></div><div class="osd-stick r"><i></i></div>`;
 
 /** Monta o OSD dentro de `root` e devolve os elementos que ele atualiza. */
@@ -22,7 +23,7 @@ function buildPart(root) {
   const el = {};
   for (const e of root.querySelectorAll('[data-k]')) el[e.dataset.k] = e;
   const sticks = [...root.querySelectorAll('.osd-stick')];
-  return { root, el, msgBox: root.querySelector('.osd-msgs'), cross: root.querySelector('.osd-cross'), sticks, dots: sticks.map(s => s.querySelector('i')) };
+  return { root, el, msgBox: root.querySelector('.osd-msgs'), cross: root.querySelector('.osd-cross'), nav: root.querySelector('.osd-nav'), sticks, dots: sticks.map(s => s.querySelector('i')) };
 }
 
 export class OSD {
@@ -93,6 +94,25 @@ export class OSD {
     }
   }
 
+  /** Seta que aponta o próximo objetivo quando ele está fora do centro da tela. */
+  drawNav(nav) {
+    const on = !!nav && !nav.ahead;
+    if (on !== this.last.navOn) {
+      this.last.navOn = on;
+      for (const p of this.parts) p.nav.style.display = on ? '' : 'none';
+    }
+    if (!on) return;
+    const deg = Math.round(nav.angle * 57.2958 / 3) * 3, dist = Math.round(nav.dist);
+    if (deg === this.last.navDeg && dist === this.last.navDist) return;
+    this.last.navDeg = deg; this.last.navDist = dist;
+    for (const p of this.parts) {
+      const a = deg / 57.2958;
+      p.nav.style.transform = `translate(${(Math.sin(a) * 26).toFixed(1)}vh, ${(-Math.cos(a) * 20).toFixed(1)}vh)`;
+      p.nav.firstChild.style.transform = `rotate(${deg - 90}deg)`;
+      p.nav.lastChild.textContent = `${dist} m`;
+    }
+  }
+
   draw(st) {
     const set = this.settings.data;
     const flying = !!st.drone && set.game.osd;
@@ -107,6 +127,7 @@ export class OSD {
         p.dots[1].style.transform = `translate(${(s.roll * 3.3).toFixed(2)}vh, ${(-s.pitch * 3.3).toFixed(2)}vh)`;
       }
     }
+    this.drawNav(flying ? st.nav : null);
     const now = performance.now();
     if (now - this.lastText < 66) return;
     this.lastText = now;
@@ -115,7 +136,7 @@ export class OSD {
     if (!flying) return;
     const d = st.drone;
     this.set('arm', d.armed ? t('ARMADO') : (d.crashed ? 'CRASH' : t('DESARMADO')), d.armed ? '#7dff7a' : (d.crashed ? '#ff5c5c' : '#ffd24a'));
-    this.set('mode', { acro: 'ACRO', angle: 'ANGLE', horizon: 'HOR' }[set.fc.mode] + (set.fc.airmode ? ' AIR' : ''));
+    this.set('mode', { acro: 'ACRO', angle: 'ANGLE', horizon: 'HOR', easy: t('FÁCIL') }[set.fc.mode] + (set.fc.airmode ? ' AIR' : ''));
     this.set('turtle', st.turtle ? 'TURTLE' : '');
     const ft = d.flightTime;
     this.set('timer', `${String(Math.floor(ft / 60)).padStart(2, '0')}:${String(Math.floor(ft % 60)).padStart(2, '0')}`);

@@ -1,7 +1,7 @@
 // Biblioteca de materiais (texturas CC0 da Poly Haven com reserva procedural) e céus HDRI.
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
-import { noiseTexture, windowFacadeTexture, stripeTexture } from './procTex.js';
+import { noiseTexture, windowFacadeTexture, stripeTexture, nightFacadeTexture } from './procTex.js';
 
 const BASE = import.meta.env.BASE_URL + 'assets/';
 
@@ -72,6 +72,18 @@ export const MATERIALS = {
   courtBlue:      { color: '#2c5f9e', roughness: 0.55 },
   padBlue:        { color: '#1f4f8f', roughness: 0.8 },
   lampOn:         { color: '#fffaf0', emissive: '#fff6e0', roughness: 0.4 },
+  nightA:         { proc: () => nightFacadeTexture(5, { lit: 0.42 }), tile: 28, glow: '#ffffff', glowGain: 1.1 },
+  nightB:         { proc: () => nightFacadeTexture(23, { lit: 0.3, wall: '#221a2c', hues: [[30, 90], [330, 70]] }), tile: 28, glow: '#ffffff', glowGain: 1.1 },
+  nightC:         { proc: () => nightFacadeTexture(41, { lit: 0.34, wall: '#101a26', hues: [[190, 80], [215, 60]], strip: '#18c8ff' }), tile: 28, glow: '#ffffff', glowGain: 1.2 },
+  nightD:         { proc: () => nightFacadeTexture(67, { lit: 0.22, wall: '#1c1426', hues: [[290, 70], [50, 60]], strip: '#ff2bc8' }), tile: 28, glow: '#ffffff', glowGain: 1.2 },
+  nightWall:      { color: '#1b1d27', roughness: 0.7 },
+  neonPink:       { color: '#ff4fd8', emissive: '#ff2bc8' },
+  neonCyan:       { color: '#30e0ff', emissive: '#12d4ff' },
+  neonGold:       { color: '#ffb838', emissive: '#ff9a18' },
+  neonGreen:      { color: '#4dff9a', emissive: '#22ff80' },
+  redRock:        { tex: 'rock', tile: 6, mul: '#d9a07c', bright: 1.35, fallback: '#a8623c' },
+  redDirt:        { tex: 'mudDry', tile: 5, mul: '#dcb190', bright: 1.4, fallback: '#b87a4c' },
+  tireStack:      { color: '#1a1a1b', roughness: 0.95 },
   lampRed:        { color: '#ff4a3a', emissive: '#ff2414', roughness: 0.4 },
   windowGlow:     { color: '#dfeefa', emissive: '#b8d4ea', roughness: 0.3 },
   steelBlue:      { color: '#2e4d6b', roughness: 0.5, metalness: 0.6 },
@@ -94,6 +106,12 @@ export class AssetLib {
       const res = await fetch(BASE + 'manifest.json');
       if (res.ok) this.manifest = await res.json();
     } catch { /* sem assets: tudo procedural */ }
+  }
+
+  /** Esquece as texturas de arquivo (mudou o filtro ou a qualidade) e libera a memória delas. */
+  clearTextures() {
+    for (const tex of this.texCache.values()) tex.dispose();
+    this.texCache.clear();
   }
 
   tile(key) { return MATERIALS[key]?.tile ?? 1; }
@@ -137,6 +155,7 @@ export class AssetLib {
       if (def.tint) params.color.multiplyScalar(1.3);
     } else if (def.proc) {
       params.map = def.proc();
+      if (params.map.userData.glow) { params.emissiveMap = params.map.userData.glow; params.emissive = new THREE.Color(def.glow || '#ffffff').multiplyScalar(def.glowGain ?? 1); }
     }
     if (params.map && def.tint && files?.diff) params.color = new THREE.Color(def.tint).multiplyScalar(1.6);
     if (def.mul && files?.diff) params.color = new THREE.Color(def.mul).multiplyScalar(def.bright ?? 1);
@@ -165,19 +184,20 @@ export class AssetLib {
 
   // ------------------------------------------------------------------ céu
   async loadSky(key) {
+    if (key === 'night') return nightSky();
     const info = this.manifest.hdris?.[key];
     if (!info) return this.fallbackSky();
     try {
       const tex = await new HDRLoader().loadAsync(BASE + info.file);
       tex.mapping = THREE.EquirectangularReflectionMapping;
       const analysis = analyzeHDR(tex);
-      let env = null;
+      let envTarget = null;
       if (this.settings.get('graphics.pbr')) {
         const pm = new THREE.PMREMGenerator(this.renderer);
-        env = pm.fromEquirectangular(tex).texture;
+        envTarget = pm.fromEquirectangular(tex);
         pm.dispose();
       }
-      return { background: tex, env, ...analysis };
+      return { background: tex, env: envTarget?.texture ?? null, envTarget, ...analysis };
     } catch (e) {
       console.warn('Falha ao carregar HDRI', key, e);
       return this.fallbackSky();
@@ -215,6 +235,41 @@ export function displayColor(c, exposure = 1) {
   const o = mul(outM, fit(mul(inM, v))).map(t => Math.min(1, Math.max(0, t)));
   const srgb = t => (t <= 0.0031308 ? t * 12.92 : 1.055 * Math.pow(t, 1 / 2.4) - 0.055);
   return new THREE.Color(srgb(o[0]), srgb(o[1]), srgb(o[2]));
+}
+
+/** Céu noturno procedural: estrelas, lua e o clarão da cidade no horizonte. */
+function nightSky() {
+  const W = 2048, H = 1024, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 0, H);
+  grd.addColorStop(0, '#04060f'); grd.addColorStop(0.3, '#070b1c'); grd.addColorStop(0.43, '#141735'); grd.addColorStop(0.495, '#3a2350'); grd.addColorStop(0.505, '#160f22'); grd.addColorStop(1, '#05060a');
+  g.fillStyle = grd; g.fillRect(0, 0, W, H);
+  let s = 77;
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 1500; i++) {
+    const y = Math.pow(r(), 1.25) * H * 0.46, m = r();
+    g.fillStyle = `rgba(${200 + r() * 55 | 0},${210 + r() * 45 | 0},255,${0.25 + m * 0.65})`;
+    const z = m > 0.985 ? 2.4 : m > 0.9 ? 1.6 : 1;
+    g.fillRect(r() * W, y, z, z);
+  }
+  const mx = W * 0.32, my = H * 0.235;
+  const halo = g.createRadialGradient(mx, my, 10, mx, my, 150);
+  halo.addColorStop(0, 'rgba(190,205,255,0.42)'); halo.addColorStop(1, 'rgba(120,140,220,0)');
+  g.fillStyle = halo; g.fillRect(mx - 160, my - 160, 320, 320);
+  g.fillStyle = '#f2f3ff'; g.beginPath(); g.arc(mx, my, 17, 0, 7); g.fill();
+  g.fillStyle = 'rgba(150,155,185,0.4)';
+  for (const [x, y, q] of [[-5, -4, 5], [6, 3, 4], [-2, 8, 3], [7, -8, 2.5]]) { g.beginPath(); g.arc(mx + x, my + y, q, 0, 7); g.fill(); }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  const phi = (mx / W - 0.5) * Math.PI * 2, el = (0.5 - my / H) * Math.PI;
+  return {
+    background: tex, env: null, envTarget: null,
+    sunDir: new THREE.Vector3(Math.cos(el) * Math.cos(phi), Math.sin(el), Math.cos(el) * Math.sin(phi)).normalize(),
+    sunColor: new THREE.Color(0.62, 0.72, 1), sunIntensity: 0.9,
+    skyColor: new THREE.Color(0.10, 0.12, 0.24), groundColor: new THREE.Color(0.10, 0.07, 0.12), fogColor: new THREE.Color(0.045, 0.035, 0.085), exposure: 1,
+  };
 }
 
 /** Acha o sol (pixel mais brilhante), a cor do céu e a cor do horizonte num HDRI equiretangular. */

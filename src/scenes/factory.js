@@ -4,6 +4,9 @@
 import * as THREE from 'three';
 import { fbm } from '../kit.js';
 import { V, smooth, wall, gableEnd, container, rubble, scatter, brickChimney } from './common.js';
+import { Model, Path, spawnModel } from '../movers.js';
+import { cruise, forklift } from '../vehicles.js';
+import { birds, people, smoke, glows } from '../life.js';
 
 export function buildFactory(kit, settings) {
   const veg = settings.get('graphics.vegetation');
@@ -98,8 +101,14 @@ export function buildFactory(kit, settings) {
   kit.box('paintYellow', 0, EAVE - 1.2, -11, HX * 2 - 2, 0.6, 0.5);   // trilho da ponte rolante
   kit.box('paintYellow', 0, EAVE - 1.2, 11, HX * 2 - 2, 0.6, 0.5);
   kit.box('paintYellow', -8, EAVE - 0.9, 0, 0.8, 0.9, 22);              // ponte rolante
-  kit.beam('black', V(-8, EAVE - 1.4, 0), V(-8, 3.5, 0), 0.03);        // cabo
-  kit.box('steel', -8, 3.3, 0, 0.5, 0.5, 0.5);                          // gancho
+  {
+    // gancho da ponte rolante balançando: obstáculo no meio do galpão
+    const m = new Model();
+    m.beam('#1c1c1e', [0, 0, 0], [0, -6, 0], 0.035, 4).box('#e0a818', 0, -6.2, 0, 0.6, 0.6, 0.45).box('#55565a', 0, -6.7, 0, 0.16, 0.5, 0.16);
+    const hook = spawnModel(kit, m.build());
+    hook.position.set(-8, EAVE - 1.4, 0);
+    kit.movers.add({ obj: hook, boxes: [[0.04, 3, 0.04, 0, -3, 0], [0.32, 0.45, 0.25, 0, -6.4, 0]], update(dt, t) { hook.rotation.x = Math.sin(t * 1.25) * 0.42; } });
+  }
 
   rubble(kit, -6, HZ + 2.5, 5, 26, () => 0);
   rubble(kit, 18, -HZ - 2.5, 4, 18, () => 0);
@@ -173,6 +182,18 @@ export function buildFactory(kit, settings) {
       .map(p => ({ ...p, y: inYard(p.x, p.z) ? 0.02 : undefined, s: 0.6 + R() * 0.6 }));
     kit.grass(pts, { dry: 0.6 });
   }
+
+  // ---------------------------------------------------------------- vida: tambores com fogo, gente, corvos, empilhadeira
+  const fires = [[16, 31], [-21, -7], [47, 1]];
+  for (const [x, z] of fires) {
+    kit.cyl('rust', x, 0.45, z, 0.3, 0.3, 0.9, { seg: 10 });
+    smoke(kit, { x, y: 0.95, z, rate: 5, size: 0.42, grow: 0.8, vy: 1.7, life: 2.6, a: 0.24, color: [0.22, 0.21, 0.2], near: 120, fire: true });
+  }
+  glows(kit, fires.map(([x, z]) => ({ x, y: 0.09, z, r: 4, color: '#ff7a20', k: 0.22 })), { flat: true });
+  people(kit, [[17.2, 31.4], [15.3, 32], [16.4, 29.8], [-20, -6.2], [-21.9, -6.2], [48, 2]].map(([x, z], i) => ({ x, z, y: 0.02, ry: i * 1.3 })));
+  birds(kit, { x: -42, y: 58, z: -36, r: 22, n: 14, color: '#1c1c20', tip: '#0c0c0e' });
+  birds(kit, { x: 30, y: 26, z: 30, r: 34, n: 8, color: '#1c1c20', tip: '#0c0c0e' });
+  cruise(kit, forklift(), { path: new Path([[-46, 24], [-46, 30], [-40, 38], [-28, 34], [-22, 24], [-34, 20]].map(([x, z]) => V(x, 0.02, z)), { step: 0.6 }), speed: 2.6, boxes: [[1.4, 0.7, 0.6, 0.1, 0.8, 0], [0.7, 0.6, 0.6, 0, 1.6, 0]] });
 
   return {
     spawn: { pos: V(0, 0.25, 42), yaw: 0 },

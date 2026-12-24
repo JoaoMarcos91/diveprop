@@ -1,4 +1,8 @@
 // Som sintetizado (WebAudio): zumbido dos motores ligado ao rpm, vento e efeitos.
+import * as THREE from 'three';
+
+const _v = new THREE.Vector3(), _r = new THREE.Vector3();
+
 export class GameAudio {
   constructor(settings) {
     this.settings = settings;
@@ -52,9 +56,69 @@ export class GameAudio {
     this.prop = mkNoise('bandpass', 900, 0.8);
     this.wind = mkNoise('lowpass', 400, 0.5);
     this.noiseBuf = buf;
+    if (this.wanted?.length) this.setSources(this.wanted);
   }
 
-  update(drone, paused) {
+  /**
+   * Sons do cenário, com distância e lado: motor de carro, trem, cachoeira, fogo…
+   * Cada fonte: { pos: Vector3, kind: 'engine' | 'noise', level 0..1, pitch 0..1, slip 0..1, range (m), freq }.
+   * O cenário muda level/pitch/slip a cada quadro; aqui só se lê.
+   */
+  setSources(list) {
+    this.wanted = list;
+    for (const n of this.nodes || []) { n.stop.forEach(o => o.stop()); n.out.disconnect(); }
+    this.nodes = [];
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const noise = (type, freq, q, out) => {
+      const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      src.buffer = this.noiseBuf; src.loop = true;
+      f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0;
+      src.connect(f).connect(g).connect(out);
+      src.start(0, Math.random() * 2);
+      return { src, f, g };
+    };
+    for (const s of list) {
+      const out = ctx.createGain(), pan = ctx.createStereoPanner?.();
+      out.gain.value = 0;
+      if (pan) out.connect(pan).connect(this.master); else out.connect(this.master);
+      const n = { s, out, pan, stop: [] };
+      if (s.kind === 'engine') {
+        n.f = ctx.createBiquadFilter(); n.f.type = 'lowpass'; n.f.Q.value = 1.2; n.f.connect(out);
+        n.osc = [['sawtooth', 1, 0.5], ['square', 0.5, 0.35], ['sawtooth', 1.51, 0.18]].map(([type, mul, v]) => {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = type; g.gain.value = v; o.connect(g).connect(n.f); o.start(); n.stop.push(o);
+          return { o, mul };
+        });
+        n.tire = noise('bandpass', 1250, 5, out); n.stop.push(n.tire.src);
+      } else { n.noise = noise('lowpass', s.freq || 700, 0.4, out); n.noise.g.gain.value = 1; n.stop.push(n.noise.src); }
+      this.nodes.push(n);
+    }
+  }
+
+  updateSources(camera, t) {
+    const on = this.settings.data.audio.scene !== false;
+    for (const n of this.nodes || []) {
+      const s = n.s;
+      _v.copy(s.pos).sub(camera.position);
+      const d = _v.length(), ref = (s.range || 60) / 6;
+      const vol = on && d < (s.range || 60) * 3 ? (s.level ?? 1) * ref / (ref + d) * Math.max(0, 1 - d / ((s.range || 60) * 3)) : 0;
+      n.out.gain.setTargetAtTime(vol, t, 0.08);
+      if (vol === 0) continue;
+      if (n.pan) { _r.set(1, 0, 0).applyQuaternion(camera.quaternion); n.pan.pan.setTargetAtTime(Math.max(-0.8, Math.min(0.8, _v.dot(_r) / Math.max(d, 1))), t, 0.08); }
+      if (n.osc) {
+        // efeito Doppler pela velocidade de aproximação
+        const appr = n.d != null ? Math.max(-60, Math.min(60, (n.d - d) / Math.max(0.005, t - n.t))) : 0;
+        const f = (38 + (s.pitch ?? 0.3) * 190) * (1 + appr / 343);
+        for (const { o, mul } of n.osc) o.frequency.setTargetAtTime(f * mul, t, 0.04);
+        n.f.frequency.setTargetAtTime(260 + (s.pitch ?? 0.3) * 1500, t, 0.05);
+        n.tire.g.gain.setTargetAtTime((s.slip || 0) * 1.6, t, 0.06);
+        n.d = d; n.t = t;
+      }
+    }
+  }
+
+  update(drone, paused, camera) {
     if (!this.ctx) return;
     const a = this.settings.data.audio;
     const t = this.ctx.currentTime;
@@ -75,6 +139,7 @@ export class GameAudio {
     const v = drone.speed();
     this.wind.f.frequency.setTargetAtTime(200 + v * 25, t, 0.1);
     this.wind.g.gain.setTargetAtTime(a.wind ? Math.min(0.35, v * v * 0.00035) : 0, t, 0.1);
+    if (camera && !paused) this.updateSources(camera, t);
   }
 
   beep(freq = 1800, dur = 0.08, count = 1) {
@@ -93,18 +158,21 @@ export class GameAudio {
     }
   }
 
-  crash(intensity = 1) {
+  /** Queda na água: chiado grave que abre e some. */
+  splash(k = 1) { this.crash(8 + k * 6, 700, 0.8); }
+
+  crash(intensity = 1, freq = 1200, dur = 0.35) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuf;
     const f = this.ctx.createBiquadFilter();
-    f.type = 'lowpass'; f.frequency.value = 1200;
+    f.type = 'lowpass'; f.frequency.value = freq;
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(Math.min(0.6, 0.15 + intensity * 0.03), t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     src.connect(f).connect(g).connect(this.master);
     src.start(t, Math.random());
-    src.stop(t + 0.4);
+    src.stop(t + dur + 0.05);
   }
 }

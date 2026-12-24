@@ -20,6 +20,7 @@ const MOTORS = [
 // Ganhos de referência (Freestyle 5"): permitem que o mesmo PID funcione em qualquer preset.
 const REF_G_RP = 2245;
 const REF_G_YAW = 312;
+const EASY_SPEED = 14; // m/s com o stick no fim, no modo Fácil
 const KP = 0.00145, KI = 0.0025, KD = 0.0000287, KFF = 0.0000044;
 
 const _q = new THREE.Quaternion();
@@ -80,6 +81,8 @@ export class Drone {
     this.lastImpact = 0;
     this.lastForce = new THREE.Vector3();
     this.turtle = false;
+    this.hoverI = 0;      // correção de empuxo do modo Fácil
+    this.landed = true;   // modo Fácil: motores em marcha lenta até o jogador pedir para subir
     this.events = [];
     this.createBody();
     this.respawn();
@@ -149,6 +152,9 @@ export class Drone {
     this.spLpf.set(0, 0, 0);
     this.armed = false;
     this.crashed = false;
+    this.turtle = false;
+    this.hoverI = 0;
+    this.landed = true;
     this.flightTime = 0;
     if (this.settings.data.battery.resetOnRespawn || this.mAhUsed > this.p.capacity) this.mAhUsed = 0;
     this.events.push('respawn');
@@ -156,9 +162,12 @@ export class Drone {
 
   tryArm(throttle) {
     if (this.armed) { this.armed = false; this.events.push('disarm'); return true; }
-    if (this.settings.data.input.armSafety && throttle > 0.06) { this.events.push('armBlocked'); return false; }
+    // no modo Fácil o meio do stick é "parado", então não faz sentido exigir throttle embaixo
+    if (this.settings.data.input.armSafety && throttle > 0.06 && this.settings.data.fc.mode !== 'easy') { this.events.push('armBlocked'); return false; }
     this.armed = true;
     this.crashed = false;
+    this.landed = true;
+    this.hoverI = 0;
     this.integ.set(0, 0, 0);
     this.events.push('arm');
     return true;
@@ -215,10 +224,21 @@ export class Drone {
       const rollAng = -Math.asin(THREE.MathUtils.clamp(_rt.y, -1, 1));      // direita +
       const lim = fc.angleLimit * DEG;
       let tRoll = rc.roll * lim, tPitch = -rc.pitch * lim;
+      if (fc.mode === 'easy') {
+        // Fácil: o stick pede velocidade (não inclinação) e soltar o stick freia o drone
+        const yaw = Math.atan2(-_fw.x, -_fw.z), sy = Math.sin(yaw), cy = Math.cos(yaw);
+        const vf = -lv.x * sy - lv.z * cy, vr = lv.x * cy - lv.z * sy; // frente / direita
+        const vmax = EASY_SPEED * Math.min(1, Math.sqrt(p.armLength / 0.11));
+        const cap = Math.min(lim, 38 * DEG);
+        const lean = a => THREE.MathUtils.clamp(Math.atan(a / 9.81), -cap, cap);
+        tPitch = -lean((rc.pitch * vmax - vf) * 1.7);
+        tRoll = lean((rc.roll * vmax - vr) * 1.7);
+        sp.y = -rc.yaw * 150 * DEG;
+      }
       let eRoll = tRoll - rollAng, ePitch = tPitch - pitchAng;
       if (_up.y < 0) { eRoll = Math.sign(eRoll || 1) * Math.PI * 0.5; } // de cabeça pra baixo: força a recuperar
       const lx = ePitch * fc.angleStrength, lz = -eRoll * fc.angleStrength;
-      if (fc.mode === 'angle') { sp.x = lx; sp.z = lz; }
+      if (fc.mode !== 'horizon') { sp.x = lx; sp.z = lz; }
       else {
         const f = 1 - Math.min(1, Math.max(Math.abs(rc.roll), Math.abs(rc.pitch)));
         sp.x = sp.x * (1 - f) + lx * f; sp.z = sp.z * (1 - f) + lz * f;
@@ -273,17 +293,34 @@ export class Drone {
     const idle = fc.motorIdle;
     const thrCmd = idle + (1 - idle) * throttleIn;
     let base = thrCmd * thrCmd; // comando ~ rpm, empuxo ~ rpm²
-    if (fc.airmode) base = THREE.MathUtils.clamp(base, Math.max(-mn, idle * idle), 1 - mx);
+    if (fc.mode === 'easy' && this.armed) base = this.holdAltitude(h, sticks, lv.y);
+    if (fc.airmode || fc.mode === 'easy') base = THREE.MathUtils.clamp(base, Math.max(-mn, idle * idle), 1 - mx);
     else { const s = Math.min(1, throttleIn * 4); for (let i = 0; i < 4; i++) mix[i] *= s; }
 
-    const turtle = this.turtle = !!held?.has('turtle') && !this.isFlying();
+    // Turtle: caído de cabeça para baixo, gira só os motores de um lado, ao contrário, até
+    // desvirar. Uma vez ligado continua até desvirar ou soltar o botão (antes ele se desligava
+    // sozinho assim que os motores giravam, e o drone nunca saía do lugar).
+    const upY = 1 - 2 * (rot.x * rot.x + rot.z * rot.z);
+    const wantTurtle = !!held?.has('turtle') && upY < 0.45 && this.groundDist < 1.2;
+    const wasTurtle = this.turtle;
+    const turtle = this.turtle = wantTurtle && (wasTurtle || (this.speed() < 1.5 && (!this.armed || this.avgMotor() < 0.5)));
+    if (wasTurtle && !turtle && upY >= 0.45) {
+      // passou do ponto de equilíbrio: corta os motores e segura o giro, para assentar de pé
+      const av = b.angvel(); b.setAngvel({ x: av.x * 0.25, y: av.y * 0.25, z: av.z * 0.25 }, true);
+      this.motor.fill(0); this.armed = false; this.crashed = false; this.events.push('righted');
+    }
     for (let i = 0; i < 4; i++) {
       let cmd;
       if (!this.armed && !turtle) cmd = 0;
       else if (turtle) {
         const m = MOTORS[i];
-        const dir = (sticks.roll * m.x - sticks.pitch * m.z);
-        cmd = Math.max(0, dir) * 0.9;
+        // sem mexer o stick, desvira rolando para a direita; o empurrão diminui conforme levanta
+        const still = Math.hypot(sticks.roll, sticks.pitch) < 0.2;
+        const dir = still ? m.x : (sticks.roll * m.x - sticks.pitch * m.z);
+        const need = Math.sqrt(p.mass * w.gravity / (2 * thrustMax(p) * 0.6)); // rotação que sustenta o peso com 2 motores
+        // gira a no máximo ~6 rad/s: com força total ele dava a volta e caía de cabeça de novo
+        const brake = THREE.MathUtils.clamp(1 - Math.hypot(gyro.x, gyro.z) / 6, 0, 1);
+        cmd = Math.min(1, Math.max(0, dir) * need * 1.05 * Math.sqrt(brake));
       } else cmd = Math.sqrt(THREE.MathUtils.clamp(base + mix[i], 0, 1));
       this.motorCmd[i] = cmd;
       const tau = cmd > this.motor[i] ? p.motorTauUp : p.motorTauDown;
@@ -389,6 +426,34 @@ export class Drone {
     const impact = Math.hypot(lv.x - ex, lv.y - ey, lv.z - ez);
     if (impact > 1.2) this.events.push({ type: 'hit', impact });
     if (!this.crashed && impact > this.settings.data.world.crashThreshold && (this.armed || pred.length() > 3)) this.crash(impact);
+  }
+
+  /**
+   * Modo Fácil: o throttle vira velocidade de subida (meio do stick = segura a altura) e a
+   * controladora acha sozinha o empuxo, compensando inclinação e bateria.
+   */
+  /** Posição do throttle que sustenta o drone parado (Acro/Angle). */
+  hoverThrottle() {
+    const idle = this.settings.data.fc.motorIdle;
+    return THREE.MathUtils.clamp((Math.sqrt(this.p.mass * this.settings.data.world.gravity / (4 * thrustMax(this.p))) - idle) / (1 - idle), 0, 0.9);
+  }
+
+  holdAltitude(h, sticks, vy) {
+    const p = this.p, w = this.settings.data.world;
+    let c = sticks.climb ?? (sticks.throttle * 2 - 1);
+    c = Math.abs(c) < 0.12 ? 0 : Math.sign(c) * (Math.abs(c) - 0.12) / 0.88;
+    if (this.landed) {
+      if (c <= 0.05) { this.hoverI = 0; return 0.004; }
+      this.landed = false;
+    } else if (c < -0.4 && this.groundDist < p.size * 0.28 + 0.12 && Math.abs(vy) < 0.4) { this.landed = true; return 0.004; }
+    // perto do chão desce devagar, para pousar em vez de bater
+    const down = Math.min(4, 0.6 + this.groundDist * 0.9);
+    const want = c > 0 ? c * 6 : c * down;
+    const err = want - vy;
+    this.hoverI = THREE.MathUtils.clamp(this.hoverI + err * h * 0.9, -0.6 * w.gravity, 1.2 * w.gravity);
+    const acc = THREE.MathUtils.clamp(err * 5, -0.7 * w.gravity, 1.4 * w.gravity) + this.hoverI;
+    const tilt = Math.max(0.55, _up.y);
+    return THREE.MathUtils.clamp(p.mass * (w.gravity + acc) / (4 * thrustMax(p) * tilt), 0.002, 0.95);
   }
 
   updateWind(dt, time) {

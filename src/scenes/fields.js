@@ -3,6 +3,10 @@
 import * as THREE from 'three';
 import { fbm } from '../kit.js';
 import { V, smooth, wall, gableRoof, gableEnd, fence, powerLine, scatter, distSeg, treeLine } from './common.js';
+import { Path, driftCar, driftMarks, cruise, tractor, flyPlane, cow, dustTrail, placeStill } from '../vehicles.js';
+import { birds, people, balloon, smoke } from '../life.js';
+import { chase } from '../chase.js';
+import { tk } from '../i18n.js';
 
 const roadZ = x => 32 + 38 * Math.sin(x / 140) + 10 * Math.sin(x / 47);
 const POND = { x: 150, z: 110, r: 28 };
@@ -117,11 +121,7 @@ export function buildFields(kit, settings) {
   // ---------------------------------------------------------------- lago
   {
     const wy = H(POND.x, POND.z) + 1.4;
-    const geo = new THREE.CircleGeometry(POND.r * 1.05, 40).rotateX(-Math.PI / 2);
-    const water = new THREE.Mesh(geo, kit.mat('water', { transparent: true, opacity: 0.88 }));
-    water.position.set(POND.x, wy, POND.z);
-    kit.scene.add(water);
-    kit.meshes.push(water);
+    kit.water({ x: POND.x, z: POND.z, y: wy, radius: POND.r * 1.05, color: '#2f6a68', opacity: 0.9, ripple: 5, speed: 0.5 });
   }
   // cais de madeira no lago
   {
@@ -131,7 +131,9 @@ export function buildFields(kit, settings) {
 
   // ---------------------------------------------------------------- vegetação
   const trees = [];
-  const notRoad = (x, z, m = 7) => Math.abs(z - roadZ(x)) > m;
+  // retornos do carro de rali nas duas pontas do trecho: sem árvores
+  const notTurn = (x, z) => Math.hypot(x - 152, z - roadZ(152) + 5) > 17 && Math.hypot(x + 163, z - roadZ(-163) - 5) > 17;
+  const notRoad = (x, z, m = 7) => Math.abs(z - roadZ(x)) > m && notTurn(x, z);
   const notFarm = (x, z) => !(x > -60 && x < 60 && z > -60 && z < 25);
   const notPond = (x, z) => Math.hypot(x - POND.x, z - POND.z) > POND.r + 4;
   const notSpawn = (x, z) => Math.hypot(x - 5, z - 18) > 18;
@@ -163,10 +165,39 @@ export function buildFields(kit, settings) {
     kit.grass(pts);
   }
 
+  // ---------------------------------------------------------------- rali na estrada de terra
+  const lane = (x, off) => V(x, 0, roadZ(x) + off), rp = [];
+  for (let x = -146; x <= 136; x += 14) rp.push(lane(x, 1.2));
+  rp.push(lane(148, 1.6), lane(159, -3), lane(156, -11), lane(146, -10));
+  for (let x = 134; x >= -146; x -= 14) rp.push(lane(x, -1.2));
+  rp.push(lane(-158, -1.6), lane(-170, 3), lane(-167, 11), lane(-156, 10));
+  const rally = driftCar(kit, { path: new Path(rp, { y: H }), color: '#1f5fc4', stripe: '#e8d020', ground: H, marks: driftMarks(kit, { len: 220, width: 0.24, color: [0.2, 0.14, 0.09], alpha: 0.4 }), dust: [0.5, 0.37, 0.24], dustSize: 1.15, dustAlpha: 0.55, loose: 0.6, vmin: 9, vmax: 23, grip: 7.5, angle: 0.62 });
+  // plateia do rali atrás da cerca
+  people(kit, Array.from({ length: 14 }, (_, i) => { const x = -14 + i * 3.4 + R(); return { x, z: roadZ(x) + 8.5 + R() * 1.5, ry: Math.PI / 2 + (R() - 0.5) * 0.6 }; }).filter(p => Math.hypot(p.x + 8, p.z - 40) > 3 && Math.hypot(p.x - 26, p.z - 52) > 3), { jump: 0.2 });
+
+  // ---------------------------------------------------------------- trator arando, avião agrícola, vacas
+  cruise(kit, tractor(), {
+    path: new Path([[90, -80], [170, -78], [248, -80], [258, -100], [246, -120], [170, -122], [94, -120], [82, -100]].map(([x, z]) => V(x, 0, z)), { y: H }),
+    speed: 3.2, boxes: [[1.9, 0.7, 0.9, 0.5, 1.0, 0], [0.7, 0.8, 0.8, -0.7, 2.0, 0]], onMove: dustTrail(kit, { back: 3, width: 3.4, rate: 12, size: 1.3, color: [0.5, 0.38, 0.26], a: 0.34 }),
+  });
+  const air = [[300, 24], [268, 14], [236, 6.5], [190, 5.5], [145, 5.5], [106, 6.5], [72, 14], [40, 24]].map(([x, up]) => V(x, H(x, -165) + up, -165));
+  air.push(V(-50, 38, -130), V(-85, 44, -20), V(-10, 48, 95), V(140, 50, 120), V(290, 46, 40), V(345, 40, -80));
+  flyPlane(kit, { path: new Path(air, { step: 2 }), spray: p => p.z < -155 && p.x > 95 && p.x < 245 });
+  const herd = scatter(R, 11, -14, -44, 12, 6, (x, z) => Math.hypot(x - 5, z - 18) > 14).map(p => ({ ...p, ry: R() * 6.28, s: 0.9 + R() * 0.2 }));
+  placeStill(kit, cow(), herd.filter((_, i) => i % 3)); placeStill(kit, cow('#8a5230', '#6e3e24'), herd.filter((_, i) => i % 3 === 0));
+  herd.forEach(p => kit.collider({ type: 'cuboid', hx: 0.95, hy: 0.7, hz: 0.35 }, p.x, H(p.x, p.z) + 0.75, p.z, new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), p.ry)));
+  balloon(kit, { x: -120, y: 58, z: 60 });
+  balloon(kit, { x: 210, y: 74, z: -20, colors: ['#2f6fb0', '#f4f4f0', '#d8433a'], r: 8 });
+  birds(kit, { x: 170, y: 16, z: -100, r: 24, n: 12, speed: 7, color: '#f4f4f0' });
+  birds(kit, { x: FOREST.x + 60, y: 46, z: FOREST.z + 40, r: 45, n: 16, color: '#2c2c30', tip: '#17171a' });
+  smoke(kit, { x: -24.5, y: H(-28, -12) + 10.2, z: -10.5, rate: 3, size: 0.7, vy: 1.6, a: 0.22 });
+  const goal = chase(settings, { key: 'fields', targets: [rally.pos], name: tk('CARRO DE RALI') });
+
   // pad de decolagem
   const sy = H(5, 18);
   kit.box('concrete', 5, sy + 0.02, 18, 2.4, 0.12, 2.4);
   return {
+    update: goal.update, onRespawn: goal.onRespawn,
     spawn: { pos: V(5, sy + 0.2, 18), yaw: 0 },
     pilot: V(9, 0, 22),
     orbit: 40,

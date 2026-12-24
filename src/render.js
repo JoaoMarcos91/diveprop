@@ -10,7 +10,7 @@ const FX_FRAG = /* glsl */`
 uniform sampler2D tDiffuse;
 uniform vec2 res;
 uniform float aspect, fisheye, time, signal, strength, mode, vignette;
-uniform float vrScale, vrShift, vrK;
+uniform float vrScale, vrShift, vrK, under;
 varying vec2 vUv;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 tm(vec3 c) {
@@ -63,6 +63,8 @@ void main() {
     col = sampleScene(uv);
     if (bad > 0.92) col *= 0.2;
   }
+  // câmera debaixo d'água: tudo verde-azulado e escuro
+  if (under > 0.0) col = mix(col, vec3(0.03, 0.20, 0.25) * (0.7 + 0.6 * vUv.y), 0.72 * under);
   // borda preta fora da imagem (fisheye forte)
   if (outside || uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) col = vec3(0.0);
   col *= 1.0 - vignette * smoothstep(0.55, 1.15, r);
@@ -91,7 +93,7 @@ export class Renderer {
       uniforms: {
         tDiffuse: { value: null }, res: { value: new THREE.Vector2(1, 1) }, aspect: { value: 1 }, fisheye: { value: 0 },
         time: { value: 0 }, signal: { value: 1 }, strength: { value: 0.5 }, mode: { value: 1 }, vignette: { value: 0.35 },
-        vrScale: { value: 1 }, vrShift: { value: 0 }, vrK: { value: 0 },
+        vrScale: { value: 1 }, vrShift: { value: 0 }, vrK: { value: 0 }, under: { value: 0 },
       },
       vertexShader: FX_VERT, fragmentShader: FX_FRAG, depthTest: false, depthWrite: false,
     });
@@ -170,6 +172,7 @@ export class Renderer {
     u.signal.value = fx.signal;
     u.strength.value = fx.strength;
     u.time.value = fx.time;
+    u.under.value = fx.under || 0;
     u.vignette.value = fx.vignette ?? (fx.mode === 0 ? 0.15 : 0.4);
     if (!this.vr) {
       u.vrScale.value = 1; u.vrShift.value = 0; u.vrK.value = 0;

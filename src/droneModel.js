@@ -95,3 +95,8 @@ export function animateDroneModel(model, motors, dt) {
     props[i].visible = !fast || s < 0.2;
   }
 }
+
+/** Libera a memória de vídeo do modelo (troca de cenário ou de tamanho do drone). */
+export function disposeDroneModel(model) {
+  model.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+}

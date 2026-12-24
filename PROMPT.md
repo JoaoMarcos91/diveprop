@@ -71,7 +71,7 @@ Simular um quadricóptero em X com passo fixo (padrão 500 Hz, configurável):
 
 - Prévia do link (Open Graph/Twitter), ícones e manifesto para "adicionar à tela inicial".
 - Celular/tablet: sticks e botões na tela (Pointer Events), aviso para deitar o aparelho, primeira
-  visita no gráfico Baixo e modo Angle; placa de vídeo forte começa no Alto.
+  visita no gráfico Baixo e modo Fácil; placa de vídeo forte começa no Alto.
 - Texturas 1K recomprimidas (cor 4:2:0 q80, normal/ARM 4:4:4 q85): ~⅓ do download.
 - Conta opcional com usuário e senha (sem e-mail/confirmação) ou Google, via Firebase (Auth +
   Firestore, plano grátis): sincroniza configurações, presets do jogador, controles e voltas;
@@ -90,6 +90,11 @@ Simular um quadricóptero em X com passo fixo (padrão 500 Hz, configurável):
 7. **Pedreira** — cava em bancadas com lago no fundo, britador elevado, esteiras transportadoras longas, pilhas de brita, silos, caminhões e escavadeira.
 8. **Ginásio Indoor** — quadra coberta com pista de tiny whoop cronometrada, arquibancada, cordas e cestas de basquete com aro vazado.
 9. **Usina Abandonada** — termelétrica a carvão com duas chaminés de tijolo ocas (85 e 100 m, porta na base), torre de escada de 20 andares com poço central aberto para *ladder dive* (entra pelo telhado, sai pela porta do térreo), galeria inclinada da esteira de carvão para voar por dentro, casa da caldeira, salão das turbinas, dutos, caixa d'água e subestação.
+10. **Cidade Neon** — metrópole à noite com arranha-céus acesos, letreiros, monotrilho, roda-gigante, passarelas entre torres, prédio oco para dive e aerotáxis.
+11. **Cânion** — desfiladeiro de rocha vermelha com arcos, agulhas de pedra e rio, vila de faroeste e trem a vapor cruzando duas pontes de madeira.
+12. **Pista de Drift** — autódromo com três carros de drift em fila, fumaça, arquibancadas cheias, boxes e passarela.
+
+Todos têm vida própria (`movers.js`, `vehicles.js`, `life.js`): carros, barcos, trem, pessoas, animais. Em nove deles há um alvo para perseguir, com pontos e recorde (`chase.js`).
 
 Cada cenário: céu HDRI próprio (sol calculado a partir do pixel mais brilhante do HDRI para alinhar sombras), neblina casando com o horizonte, ponto de spawn e posição do piloto.
 
@@ -111,7 +116,7 @@ Som de motor sintetizado (WebAudio) ligado ao rpm.
 
 ## Critérios de aceite
 
-- `npm run dev`: menu abre, os 4 cenários carregam sem erros no console.
+- `npm run dev`: menu abre, os 12 cenários carregam sem erros no console.
 - Drone arma, decola, faz flips/rolls em Acro; Angle mode nivela sozinho.
 - Mudar qualquer parâmetro de física/rate/câmera tem efeito imediato.
 - Num notebook antigo com vídeo integrado, ≥ 45 FPS na maior parte do tempo no preset Médio.
