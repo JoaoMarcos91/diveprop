@@ -83,6 +83,11 @@ export const MATERIALS = {
   neonGreen:      { color: '#4dff9a', emissive: '#22ff80' },
   redRock:        { tex: 'rock', tile: 6, mul: '#d9a07c', bright: 1.35, fallback: '#a8623c' },
   redDirt:        { tex: 'mudDry', tile: 5, mul: '#dcb190', bright: 1.4, fallback: '#b87a4c' },
+  lavaRock:       { tex: 'rock', tile: 7, mul: '#7d716b', fallback: '#4a4240' },
+  lavaRockHot:    { tex: 'rock', tile: 7, mul: '#a8887a', fallback: '#6a4a3c', emissive: '#3c1206' },
+  moonDust:       { tex: 'concrete', tile: 11, mul: '#b9babf', bright: 0.95, fallback: '#8a8a8e' },
+  moonRock:       { tex: 'concreteForm', tile: 9, mul: '#8e8f96', bright: 0.95, fallback: '#77777c' },
+  foil:           { color: '#d8a838', roughness: 0.3, metalness: 0.7 },
   tireStack:      { color: '#1a1a1b', roughness: 0.95 },
   lampRed:        { color: '#ff4a3a', emissive: '#ff2414', roughness: 0.4 },
   windowGlow:     { color: '#dfeefa', emissive: '#b8d4ea', roughness: 0.3 },
@@ -185,6 +190,8 @@ export class AssetLib {
   // ------------------------------------------------------------------ céu
   async loadSky(key) {
     if (key === 'night') return nightSky();
+    if (key === 'golden') return goldenSky();
+    if (key === 'space') return spaceSky();
     const info = this.manifest.hdris?.[key];
     if (!info) return this.fallbackSky();
     try {
@@ -269,6 +276,66 @@ function nightSky() {
     sunDir: new THREE.Vector3(Math.cos(el) * Math.cos(phi), Math.sin(el), Math.cos(el) * Math.sin(phi)).normalize(),
     sunColor: new THREE.Color(0.62, 0.72, 1), sunIntensity: 0.9,
     skyColor: new THREE.Color(0.10, 0.12, 0.24), groundColor: new THREE.Color(0.10, 0.07, 0.12), fogColor: new THREE.Color(0.045, 0.035, 0.085), exposure: 1,
+  };
+}
+
+/** Pôr do sol: sol baixo e grande, faixa laranja, nuvens rosadas em camadas. */
+function goldenSky() {
+  const W = 2048, H = 1024, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d'), hor = H / 2;
+  const grd = g.createLinearGradient(0, 0, 0, H);
+  for (const [k, col] of [[0, '#2b4a8c'], [0.2, '#5878b4'], [0.34, '#b08aa8'], [0.42, '#f0a070'], [0.47, '#ffb858'], [0.5, '#ffd48a'], [0.502, '#a87858'], [0.6, '#5a4638'], [1, '#2e2824']]) grd.addColorStop(k, col);
+  g.fillStyle = grd; g.fillRect(0, 0, W, H);
+  const sx = W * 0.3, sy = hor - H * 0.062;
+  g.globalCompositeOperation = 'lighter';
+  for (const [r, a] of [[420, 0.34], [190, 0.42], [80, 0.6]]) { const q = g.createRadialGradient(sx, sy, 4, sx, sy, r); q.addColorStop(0, `rgba(255,196,110,${a})`); q.addColorStop(1, 'rgba(255,120,40,0)'); g.fillStyle = q; g.fillRect(sx - r, sy - r, r * 2, Math.min(r * 2, hor - sy + r)); }
+  g.globalCompositeOperation = 'source-over';
+  let s = 91; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 46; i++) { // nuvens: feixes de manchas achatadas, iluminadas por baixo
+    const x = R() * W, y = H * (0.12 + R() * 0.32), L = 60 + R() * 260, n = 10 + R() * 16, near = Math.max(0, 1 - Math.abs(((x - sx + W * 1.5) % W) - W / 2) / 600);
+    for (let k = 0; k < n; k++) for (const o of [-W, 0, W]) {
+      const px = x + (R() - 0.5) * L + o, py = y + (R() - 0.5) * 14, r = 12 + R() * 34, q = g.createRadialGradient(px, py, 0, px, py, r);
+      const lit = `${230 + near * 25 | 0},${128 + near * 60 | 0},${110 + near * 10 | 0}`;
+      q.addColorStop(0, `rgba(${k % 3 ? lit : '96,84,130'},0.16)`); q.addColorStop(1, 'rgba(200,120,120,0)');
+      g.save(); g.translate(0, py); g.scale(1, 0.32); g.translate(0, -py); g.fillStyle = q; g.fillRect(px - r, py - r, r * 2, r * 2); g.restore();
+    }
+  }
+  g.fillStyle = '#fffbe8'; g.beginPath(); g.arc(sx, sy, 15, 0, 7); g.fill();
+  return paintedSky(c, sx / W, sy / H, { sunColor: [1, 0.66, 0.36], sunIntensity: 4.6, sky: [0.78, 0.68, 0.74], ground: [0.36, 0.27, 0.20], fog: [0.86, 0.58, 0.40] });
+}
+
+/** Espaço visto da Lua: preto, estrelas nítidas, Via Láctea, Terra azul. O sol é forte e branco. */
+function spaceSky() {
+  const W = 2048, H = 1024, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#000003'; g.fillRect(0, 0, W, H);
+  let s = 33; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 900; i++) { const x = R() * W, y = H * 0.3 + Math.sin(x / W * 6.28 + 1) * H * 0.16 + (R() + R() - 1) * 90, r = 14 + R() * 46, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${130 + R() * 60 | 0},${120 + R() * 40 | 0},190,0.028)`); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  for (let i = 0; i < 2600; i++) { const m = R(); g.fillStyle = `rgba(${215 + R() * 40 | 0},${220 + R() * 35 | 0},255,${0.35 + m * 0.65})`; const z = m > 0.985 ? 2.6 : m > 0.9 ? 1.7 : 1; g.fillRect(R() * W, R() * H, z, z); }
+  const ex = W * 0.72, ey = H * 0.27, er = 46;
+  const halo = g.createRadialGradient(ex, ey, er * 0.9, ex, ey, er * 1.5); halo.addColorStop(0, 'rgba(110,170,255,0.55)'); halo.addColorStop(1, 'rgba(60,110,255,0)'); g.fillStyle = halo; g.fillRect(ex - 90, ey - 90, 180, 180);
+  g.save(); g.beginPath(); g.arc(ex, ey, er, 0, 7); g.clip();
+  g.fillStyle = '#1c55b8'; g.fillRect(ex - er, ey - er, er * 2, er * 2);
+  for (let i = 0; i < 26; i++) { g.fillStyle = i % 2 ? 'rgba(70,130,70,0.85)' : 'rgba(150,130,80,0.7)'; g.beginPath(); g.ellipse(ex + (R() - 0.5) * er * 1.7, ey + (R() - 0.5) * er * 1.7, 4 + R() * 13, 3 + R() * 9, R() * 3, 0, 7); g.fill(); }
+  for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.ellipse(ex + (R() - 0.5) * er * 2, ey + (R() - 0.5) * er * 2, 5 + R() * 16, 1.5 + R() * 3, (R() - 0.5) * 0.6, 0, 7); g.fill(); }
+  const sh = g.createLinearGradient(ex - er, ey, ex + er, ey + er * 0.6); sh.addColorStop(0.35, 'rgba(0,0,8,0)'); sh.addColorStop(0.85, 'rgba(0,0,8,0.93)'); g.fillStyle = sh; g.fillRect(ex - er, ey - er, er * 2, er * 2);
+  g.restore();
+  const sx = W * 0.27, sy = H * 0.3, q = g.createRadialGradient(sx, sy, 6, sx, sy, 60); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.2, 'rgba(255,250,230,0.5)'); q.addColorStop(1, 'rgba(255,240,210,0)'); g.fillStyle = q; g.fillRect(sx - 60, sy - 60, 120, 120);
+  return paintedSky(c, sx / W, sy / H, { sunColor: [1, 0.98, 0.94], sunIntensity: 6.5, sky: [0.13, 0.14, 0.18], ground: [0.16, 0.16, 0.17], fog: [0.012, 0.012, 0.018] });
+}
+
+function paintedSky(canvas, u, v, o) {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  const phi = (u - 0.5) * Math.PI * 2, el = Math.max(0.13, (0.5 - v) * Math.PI);
+  return {
+    background: tex, env: null, envTarget: null,
+    sunDir: new THREE.Vector3(Math.cos(el) * Math.cos(phi), Math.sin(el), Math.cos(el) * Math.sin(phi)).normalize(),
+    sunColor: new THREE.Color(...o.sunColor), sunIntensity: o.sunIntensity,
+    skyColor: new THREE.Color(...o.sky), groundColor: new THREE.Color(...o.ground), fogColor: new THREE.Color(...o.fog), exposure: 1,
   };
 }
 

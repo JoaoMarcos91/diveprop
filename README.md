@@ -1,6 +1,6 @@
 # DiveProp
 
-Simulador de drone FPV em 3D que roda direto no navegador, com física realista, 12 cenários
+Simulador de drone FPV em 3D que roda direto no navegador, com física realista, 16 cenários
 e tudo configurável. Joga com controle de videogame (PS3, PS4, PS5, Xbox, Switch), com
 rádio FPV de verdade ou com os sticks na tela do celular. 100% gratuito, sem instalar nada.
 
@@ -9,9 +9,10 @@ rádio FPV de verdade ou com os sticks na tela do celular. 100% gratuito, sem in
 *(Antes se chamava FPVsim.)*
 
 > **English:** DiveProp is a free FPV drone simulator that runs in your browser — realistic
-> physics, 12 maps (neon city at night, red-rock canyon with a steam train, drift track, abandoned
+> physics, 16 maps (dinosaur island with a volcano, dragon castle, moon base in 1/6 gravity,
+> amusement park with a roller coaster, neon city, canyon with a steam train, abandoned
 > factory and power plant with hollow chimneys and a ladder-dive stairwell, mountains, race
-> track, beach…), moving cars, trains and boats to chase for points, and every parameter tunable.
+> track, beach…), trick combos, hidden stars and medals, night/rain/fog/snow on every map, and every parameter tunable.
 > Play with a gamepad (PS3/PS4/PS5, Xbox, Switch), a real FPV radio over USB (EdgeTX/OpenTX
 > joystick mode), the on-screen sticks on your phone, or put the phone in a VR box (split-screen
 > mode) with a Bluetooth controller. The game is in English whenever your
@@ -20,7 +21,7 @@ rádio FPV de verdade ou com os sticks na tela do celular. 100% gratuito, sem in
 > **△/Y** reset · **□/X** camera · **L1/LB** flight mode (start in Easy) · hold **✕/A** for
 > turtle mode. Keyboard: W/S throttle, A/D yaw, arrows pitch/roll, Space to arm.
 
-![Campos e Árvores](docs/fields.jpg)
+![Ilha dos Dinossauros](docs/dino.jpg)
 
 ## Como jogar
 
@@ -51,6 +52,18 @@ de freestyle.
 > Se o 3D não aparecer, o navegador está sem WebGL2: ative a aceleração de hardware nas
 > configurações dele ou tente outro navegador. Em Macs antigos o Safari costuma funcionar
 > melhor que o Chrome.
+
+## Carreira: manobras, estrelas e medalhas
+
+- **Manobras:** o jogo reconhece roll, flip, power loop, split-S, dive, rasante, voo invertido e
+  passagens por vãos, janelas e túneis. Emendar manobras aumenta o multiplicador; bater perde o combo.
+- **Estrelas:** 10 escondidas em cada cenário (160 no total). Pegando todas no mesmo voo, vale tempo.
+- **Medalhas:** três por cenário (estrelas, combo e volta, dive ou perseguição), de bronze a ouro.
+- **Nível de piloto:** tudo dá XP; subir de nível libera pinturas para o drone.
+- **Desafio do dia:** um mapa, um clima e um objetivo novos por dia, iguais para todo mundo.
+- **Clima e horário:** na tela de cenários, escolha pôr do sol, noite, chuva, neblina ou neve.
+
+Quem prefere só voar pode desligar manobras, estrelas e objetivos em Configurações → Áudio / Jogo.
 
 ## Controles
 
@@ -107,12 +120,15 @@ Ajuste ou teste em **Configurações → Controle → Vibração**. Rádios FPV 
 
 ## Cenários
 
-Em nove cenários há um alvo para **perseguir**: fique perto do carro, do trem, da lancha ou do
-helicóptero para somar pontos e bater seu recorde. As mensagens na tela e a seta podem ser
+Em treze cenários há um alvo para **perseguir**: fique perto do dragão, do T-Rex, da montanha-russa,
+do trem ou do carro para somar pontos e bater seu recorde. As mensagens na tela e a seta podem ser
 desligadas em Configurações → Áudio / Jogo.
 
 | | |
 |---|---|
+| ![Castelo do Dragão](docs/castle.jpg) **Castelo do Dragão** — o dragão voa em volta e cospe fogo. Torre de 70 m com o tesouro no fundo, salão nobre, ponte, aqueduto e trabucos atirando pedras. | ![Ilha dos Dinossauros](docs/dino.jpg) **Ilha dos Dinossauros** — T-Rex atrás de um jipe, braquiossauros, pterossauros, pirâmide com corredores e um vulcão oco: entre pela cratera e saia pelo túnel (sem encostar na lava). |
+| ![Base Lunar](docs/moon.jpg) **Base Lunar** — gravidade 1/6, disco voador, cúpula-jardim, tubos para atravessar, foguete que decola e pousa, rovers saltando nas crateras. | ![Parque de Diversões](docs/park.jpg) **Parque de Diversões** — montanha-russa com dois loops, roda-gigante, torre de queda, barco viking e circo com argola de fogo. |
+| ![Parque à noite](docs/park-night.jpg) **Qualquer mapa à noite…** | ![Castelo na neve](docs/castle-snow.jpg) **…com neve, chuva, neblina ou no pôr do sol.** |
 | ![Cidade Neon](docs/neon.jpg) **Cidade Neon** — metrópole à noite com letreiros, monotrilho, roda-gigante, passarelas entre torres, aerotáxis e um prédio oco de 86 m para mergulhar. | ![Cânion](docs/canyon.jpg) **Cânion** — arcos e agulhas de rocha vermelha, rio no fundo, vila de faroeste e um trem a vapor que cruza duas pontes de madeira. |
 | ![Pista de Drift](docs/drift.jpg) **Pista de Drift** — três carros de lado em fila, fumaça, arquibancadas cheias, boxes e passarela. | ![Drift na praia](docs/beach-drift.jpg) **Drift na praia** — um carro de lado na areia, com plateia em volta. |
 | ![Fábrica](docs/factory.jpg) **Fábrica Abandonada** — galpão de tijolos com janelas quebradas e telhado furado, treliças, mezanino, contêineres e tanques. | ![Chaminé](docs/chimney.jpg) **A chaminé** — 50 m de altura, oca: entre por cima, mergulhe por dentro e saia pela porta na base. |
@@ -235,7 +251,12 @@ src/vehicles.js    carros, trem, barcos, aeronaves, tratores e animais
 src/life.js        pessoas, pássaros, bandeiras, balões, fogo e luzes
 src/particles.js   fumaça, poeira e respingos
 src/chase.js       perseguição: alvo, pontos e recorde
-src/scenes/*.js    os 12 cenários (raceTrack.js = portões + cronômetro reaproveitável)
+src/tricks.js      reconhece manobras e soma combos
+src/career.js      estrelas, medalhas, XP e desafio do dia (regras em progress.js)
+src/weather.js     clima e horário: céu, neve no chão, chuva
+src/coaster.js     montanha-russa: trilho, loops e trem
+src/creatures.js   dragão, dinossauros, pterossauros, cavaleiros
+src/scenes/*.js    os 16 cenários (raceTrack.js = portões + cronômetro reaproveitável)
 scripts/           download das texturas e publicação
 PROMPT.md          a especificação usada para construir o jogo + a decisão app × site
 ```

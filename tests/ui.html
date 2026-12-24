@@ -9,6 +9,7 @@ import { Settings } from '../src/settings.js';
 import { UI } from '../src/ui.js';
 import { setLang, resolveLang } from '../src/i18n.js';
 import { Cloud } from '../src/cloud.js';
+import { SCENES } from '../src/scenes/index.js';
 const settings = new Settings();
 setLang(resolveLang(new URLSearchParams(location.search).get('lang') || settings.get('game.lang')));
 const game = {
@@ -16,8 +17,11 @@ const game = {
   input: { gamepad: null, padInfo: null, findGamepad: () => null, listGamepads: () => [], sticks: { throttle: 0.3, yaw: 0.2, pitch: -0.4, roll: 0.6 }, rawButtonsPressed: [] },
   audio: { ensure() {} },
   haptics: { play: () => false },
-  startScene: id => ui.toast('Carregaria ' + id), resume() { ui.hide(); }, respawn() {}, toMainMenu() { ui.show('main'); }, reloadScene() {},
+  startScene: id => ui.toast('Carregaria ' + id), resume() { ui.hide(); }, respawn() {}, toMainMenu() { ui.show('main'); }, reloadScene() {}, refreshModel() {},
+  sceneDef: SCENES[0], career: { dailyDone: () => false },
 };
+// ?xp=5000 mostra a carreira de um piloto mais avançado
+if (new URLSearchParams(location.search).get('xp')) Object.assign(settings.data.game.pilot, { xp: Number(new URLSearchParams(location.search).get('xp')), stars: { park: [0, 1, 2, 3, 4, 5, 6, 7], castle: [0, 1, 2, 3], dino: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] }, combos: { park: 6200, castle: 1700, dino: 16000 }, daily: { date: '2026-01-01', streak: 3 } });
 const ui = new UI(game);
 ui.show(new URLSearchParams(location.search).get('s') || 'main');
 const t = new URLSearchParams(location.search).get('tab'); if (t) { ui.tab = t; ui.renderSettings(); }

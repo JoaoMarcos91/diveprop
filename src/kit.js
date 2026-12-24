@@ -5,6 +5,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Particles } from './particles.js';
 import { Movers } from './movers.js';
+import { coverMaterial } from './weather.js';
 import { leafClusterTexture, pineTexture, grassTuftTexture, palmFrondTexture, rippleNormalTexture } from './procTex.js';
 
 export function rng(seed) {
@@ -45,7 +46,11 @@ const geoCache = new Map();
 function palmTop(t) { return new THREE.Vector3(1.6 * t * t, 8 * t, 0); }
 
 export class Kit {
-  constructor({ scene, world, lib, settings, seed = 1, skyColor = null }) {
+  constructor({ scene, world, lib, settings, seed = 1, skyColor = null, cover = null, alias = null, wx = 'normal' }) {
+    this.wx = wx;             // clima escolhido (ver weather.js)
+    this.dark = wx === 'night' || wx === 'sunset'; // acende luzes, solta fogos…
+    this.cover = cover;       // 'snow' | 'wet': cobre o que olha para cima
+    this.alias = alias || {}; // material trocado por outro (fachadas acesas à noite)
     this.skyColor = skyColor || new THREE.Color(0.55, 0.65, 0.75);
     this.scene = scene;
     this.world = world;
@@ -84,7 +89,7 @@ export class Kit {
 
   mat(key, extra) {
     const id = key + (extra ? Object.entries(extra).map(([k, v]) => `|${k}:${v?.uuid ?? v?.getHexString?.() ?? v}`).join('') : '');
-    if (!this.materials.has(id)) this.materials.set(id, this.lib.material(key, extra));
+    if (!this.materials.has(id)) this.materials.set(id, coverMaterial(this.lib.material(this.alias[key] || key, extra), this.cover));
     return this.materials.get(id);
   }
 
@@ -322,6 +327,7 @@ ${strata ? `  // paredão: textura projetada de lado (não estica) e camadas de 
 #endif`);
     };
     mat.customProgramCacheKey = () => 'terrain-splat' + (strata ? strata.join() : '');
+    coverMaterial(mat, this.cover);
     this.materials.set('__terrainB', matB);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = this.settings.get('graphics.shadows') > 0;
@@ -464,6 +470,7 @@ ${strata ? `  // paredão: textura projetada de lado (não estica) e camadas de 
     const pbr = this.settings.get('graphics.pbr');
     const params = { map: tex, alphaTest: 0.5, side: THREE.DoubleSide, color: 0xffffff };
     const m = pbr ? new THREE.MeshStandardMaterial({ ...params, roughness: 0.85, metalness: 0 }) : new THREE.MeshLambertMaterial(params);
+    coverMaterial(m, this.cover === 'snow' ? 'leaf' : this.cover);
     this.materials.set(id, m);
     return m;
   }
@@ -561,7 +568,7 @@ ${strata ? `  // paredão: textura projetada de lado (não estica) e camadas de 
     }
     const id = 'grass-' + dry;
     if (!this.materials.has(id)) {
-      this.materials.set(id, new THREE.MeshLambertMaterial({ map: grassTuftTexture(11, dry), alphaTest: 0.5, side: THREE.DoubleSide }));
+      this.materials.set(id, coverMaterial(new THREE.MeshLambertMaterial({ map: grassTuftTexture(11, dry), alphaTest: 0.5, side: THREE.DoubleSide }), this.cover));
     }
     const mat = this.materials.get(id);
     const cells = new Map();

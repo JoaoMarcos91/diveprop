@@ -305,3 +305,22 @@ export function neonSigns(list) {
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   return { tex, uv: i => { const x = (i % 4) / 4, y = 1 - (Math.floor(i / 4) + 1) / 8; return [x + 0.004, y + 0.004, x + 0.246, y + 0.121]; } };
 }
+
+/** Lava: crosta escura com rachaduras incandescentes (repete sem emenda). */
+export function lavaTexture() {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d'), im = g.createImageData(S, S), P = [];
+  let s = 57; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 34; i++) P.push([R() * S, R() * S]);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let a = 1e9, b = 1e9; // distância às duas células mais próximas: perto da divisa = rachadura
+    const wx = x + Math.sin(y / S * 6.283 * 3) * 5, wy = y + Math.sin(x / S * 6.283 * 2) * 6;
+    for (const [px, py] of P) { let dx = Math.abs(wx - px), dy = Math.abs(wy - py); dx = Math.min(dx, S - dx); dy = Math.min(dy, S - dy); const d = dx * dx + dy * dy; if (d < a) { b = a; a = d; } else if (d < b) b = d; }
+    const k = Math.max(0, 1 - (Math.sqrt(b) - Math.sqrt(a)) / 15), h = k * k, i = (y * S + x) * 4;
+    im.data[i] = 70 + 185 * Math.min(1, h * 1.7 + 0.12); im.data[i + 1] = 14 + 190 * h * h + 40 * h; im.data[i + 2] = 6 + 70 * h * h * h; im.data[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+

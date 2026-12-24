@@ -7,9 +7,10 @@ import { t } from './i18n.js';
 const MARKUP = `
   <div class="osd-cross"></div>
   <div class="osd-tl"><b data-k="arm"></b><span data-k="mode"></span><span data-k="turtle"></span></div>
-  <div class="osd-tc"><span data-k="timer"></span><span data-k="lap" class="lap"></span></div>
+  <div class="osd-tc"><span data-k="timer"></span><span data-k="lap" class="lap"></span><span data-k="stars" class="stars"></span></div>
   <div class="osd-tr"><span data-k="lq"></span><span data-k="cam" class="dim"></span></div>
   <div class="osd-bl"><b data-k="volt"></b><span data-k="mah"></span></div>
+  <div class="osd-trick"><b data-k="tname"></b><span data-k="tsum"></span><i></i></div>
   <div class="osd-bc"><span data-k="thr"></span></div>
   <div class="osd-br"><b data-k="speed"></b><span data-k="alt"></span></div>
   <div class="osd-fps" data-k="fps"></div>
@@ -23,7 +24,7 @@ function buildPart(root) {
   const el = {};
   for (const e of root.querySelectorAll('[data-k]')) el[e.dataset.k] = e;
   const sticks = [...root.querySelectorAll('.osd-stick')];
-  return { root, el, msgBox: root.querySelector('.osd-msgs'), cross: root.querySelector('.osd-cross'), nav: root.querySelector('.osd-nav'), sticks, dots: sticks.map(s => s.querySelector('i')) };
+  return { root, el, msgBox: root.querySelector('.osd-msgs'), cross: root.querySelector('.osd-cross'), nav: root.querySelector('.osd-nav'), bar: root.querySelector('.osd-trick i'), sticks, dots: sticks.map(s => s.querySelector('i')) };
 }
 
 export class OSD {
@@ -141,6 +142,11 @@ export class OSD {
     const ft = d.flightTime;
     this.set('timer', `${String(Math.floor(ft / 60)).padStart(2, '0')}:${String(Math.floor(ft % 60)).padStart(2, '0')}`);
     this.set('lap', st.lap || '');
+    const h = st.hud || {};
+    this.set('stars', h.stars || '');
+    this.set('tname', h.name || ''); this.set('tsum', h.sum || '');
+    const k = Math.round((h.k || 0) * 40) / 40;
+    if (k !== this.last.bar) { this.last.bar = k; for (const p of this.parts) p.bar.style.transform = `scaleX(${k})`; }
     const lq = Math.round(st.signal * 100);
     this.set('lq', `LQ ${lq}`, lq < 30 ? '#ff5c5c' : '#ffffff');
     this.set('cam', `${set.camera.uptilt}° · ${set.camera.fov}°`);

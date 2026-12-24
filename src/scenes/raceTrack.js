@@ -93,7 +93,7 @@ export function buildRaceTrack(kit, settings, { gates: defs, seq, key, groundAt,
   }
 
   const local = new THREE.Vector3(), lp = new THREE.Vector3(), inv = new THREE.Quaternion(), gp = new THREE.Vector3();
-  const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
+  const fmt = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
   const navAt = new THREE.Vector3();
   setRing(gates[seq[0]]);
 
@@ -106,8 +106,8 @@ export function buildRaceTrack(kit, settings, { gates: defs, seq, key, groundAt,
       lp.copy(state.prev).sub(gp).applyQuaternion(inv);
       local.copy(pos).sub(gp).applyQuaternion(inv);
       if (lp.z > 0 && local.z <= 0) {
-        const t = lp.z / (lp.z - local.z);
-        const cx = lp.x + (local.x - lp.x) * t, cy = lp.y + (local.y - lp.y) * t;
+        const k = lp.z / (lp.z - local.z); // (não chamar de "t": esconderia a função de tradução)
+        const cx = lp.x + (local.x - lp.x) * k, cy = lp.y + (local.y - lp.y) * k;
         const tol = Math.max(0.05, g.w * 0.05);
         if (Math.abs(cx) < g.w / 2 + tol && cy > -tol && cy < g.h + tol) {
           if (state.next === 0) {

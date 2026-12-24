@@ -27,6 +27,10 @@ body.vr-on .osd-root { font-size: clamp(10px, 2.6vh, 22px); } /* meia tela: letr
 .osd-tl, .osd-tc, .osd-tr, .osd-bl, .osd-bc, .osd-br, .osd-fps { position: absolute; }
 .osd-tl { left: 3vh; top: 2.5vh; } .osd-tr { right: 3vh; top: 2.5vh; text-align: right; }
 .osd-tc { left: 0; right: 0; top: 2.5vh; text-align: center; } .osd-tc .lap { color: #ffe27a; margin-top: 0.4vh; }
+.osd-tc .stars { color: #ffd84a; font-size: 0.85em; }
+.osd-trick { position: absolute; left: 0; right: 0; bottom: 17%; text-align: center; }
+.osd-trick b { color: #fff; font-size: 1.05em; min-height: 1.25em; } .osd-trick span { color: #ffd84a; font-size: 1.35em; min-height: 1.25em; }
+.osd-trick i { display: block; width: 16vh; height: 0.5vh; margin: 0.4vh auto 0; background: #ffd84a; transform: scaleX(0); transform-origin: center; }
 .osd-bl { left: 3vh; bottom: 2.5vh; } .osd-br { right: 3vh; bottom: 2.5vh; text-align: right; }
 .osd-bc { left: 0; right: 0; bottom: 2.5vh; text-align: center; }
 .osd-bl b, .osd-br b { font-size: 1.15em; }
@@ -228,3 +232,24 @@ body.menu-btn-on:not(.vr-on) .osd-tc { top: calc(2.5vh + 40px); } /* o cronômet
 .pad-diag { margin-top: 10px; }
 .pad-diag summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .pad-diag pre { margin: 8px 0; padding: 10px; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-all; background: #12161b; border: 1px solid var(--line); border-radius: 8px; font: 11px/1.45 Menlo, monospace; color: #cfd6de; -webkit-user-select: text; user-select: text; }
+
+/* carreira, medalhas, clima */
+.menu-list button small { display: block; font-size: 12.5px; font-weight: 400; color: var(--muted); margin-top: 3px; }
+.daily { border-color: rgba(255, 210, 74, 0.45); }
+.xp { display: block; height: 6px; border-radius: 4px; background: rgba(255,255,255,0.12); margin-top: 8px; overflow: hidden; } .xp i { display: block; height: 100%; background: var(--accent); }
+.scenes-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; } .scenes-head h2 { margin: 0; }
+.weather-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.weather-row button { padding: 7px 12px; font-size: 13px; border-radius: 99px; } .weather-row i { font-style: normal; margin-right: 6px; }
+.weather-row button.on, .skins button.on { border-color: var(--accent); background: rgba(255, 210, 74, 0.16); }
+.card-art { position: relative; } .card-art .new { position: absolute; top: 8px; left: 8px; background: var(--accent); color: var(--accent-ink); font-size: 11px; padding: 2px 8px; border-radius: 99px; letter-spacing: 0.6px; }
+.card.no-weather { opacity: 0.6; }
+.goals { display: flex; align-items: center; gap: 6px; margin-top: 9px; font-size: 13px; } .goals .st { color: #ffd84a; margin-right: auto; }
+.goals i, .goals-table i { display: inline-block; width: 13px; height: 13px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.05); }
+i.m1 { background: #b8703c !important; border-color: #e0a070 !important; } i.m2 { background: #b9c4cf !important; border-color: #fff !important; } i.m3 { background: #ffc928 !important; border-color: #fff2b8 !important; box-shadow: 0 0 8px rgba(255, 201, 40, 0.7); }
+.goals-table { width: 100%; margin-top: 16px; border-collapse: collapse; font-size: 13px; } .goals-table td { padding: 6px 4px; border-top: 1px solid var(--line); } .goals-table i { margin-right: 8px; vertical-align: -2px; } .goals-table td + td { text-align: right; } .goals-table td:last-child { color: var(--muted); }
+#scr-career { width: min(620px, calc(100vw - 32px)); }
+.pilot b { font-size: 24px; margin-right: 10px; } .pilot small { color: var(--muted); display: block; margin-top: 6px; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 16px; } .stats div { background: var(--panel-2); border-radius: 10px; padding: 10px; text-align: center; } .stats b { display: block; font-size: 22px; color: var(--accent); } .stats small { color: var(--muted); font-size: 12px; }
+.skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; } .skins button { padding: 9px; font-size: 13px; } .skins i { display: block; height: 26px; border-radius: 6px; margin-bottom: 6px; } .skins small { display: block; color: var(--muted); font-size: 11.5px; min-height: 1.3em; } .skins button:disabled { opacity: 0.45; cursor: default; }
+.how { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13.5px; } .how li { margin-bottom: 6px; } .how b { color: var(--text); }
+@media (max-width: 520px) { .stats { grid-template-columns: repeat(2, 1fr); } }

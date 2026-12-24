@@ -289,3 +289,31 @@ export function brickChimney(kit, cx, cz, { h, r0, r1, t = 0.45, doorH = 4.2, do
   }
   rubble(kit, cx + bx * 1.8, cz + bz * 1.8, 1.6, 9, () => y0, ['brick']);
 }
+
+/** Lona/placa de 4 cantos visível dos dois lados (tendas, asas, bandeirolas). Pontos em ordem. */
+export function panel(kit, mat, a, b, c, d, { collide = true, uv = 0.4 } = {}) {
+  const n = b.clone().sub(a).cross(d.clone().sub(a)).normalize(), P = [a, b, c, d];
+  const w = a.distanceTo(b) * uv, h = a.distanceTo(d) * uv, U = [[0, 0], [w, 0], [w, h], [0, h]];
+  const g = new THREE.BufferGeometry(), pos = [], nor = [], tex = [];
+  for (const s of [1, -1]) P.forEach((p, i) => { pos.push(p.x, p.y, p.z); nor.push(n.x * s, n.y * s, n.z * s); tex.push(...U[i]); });
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(tex, 2));
+  g.setIndex([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6]);
+  kit.addGeometry(mat, g, new THREE.Matrix4());
+  if (collide) { const cg = g.clone(); cg.setIndex([0, 1, 2, 0, 2, 3]); kit.collider({ type: 'tris', geometry: cg }, 0, 0, 0, null); }
+}
+
+/** Fogos de artifício: sobem e estouram de tempos em tempos. spots: [{x, z}] */
+export function fireworks(kit, spots, { every = 2.6, h = 55, near = 420 } = {}) {
+  const C = [[2, 0.5, 0.4], [0.5, 1.6, 2], [1.9, 1.5, 0.4], [0.6, 2, 0.7], [1.8, 0.6, 1.9], [1.8, 1.8, 1.8]], live = [];
+  let wait = 1;
+  kit.updaters.push((dt, cam) => {
+    if ((wait -= dt) < 0) { wait = every * (0.5 + Math.random()); const s = spots[Math.floor(Math.random() * spots.length)]; if (cam && Math.hypot(cam.x - s.x, cam.z - s.z) < near) live.push({ x: s.x, y: s.y ?? 1, z: s.z, vx: (Math.random() - 0.5) * 5, vz: (Math.random() - 0.5) * 5, top: h * (0.75 + Math.random() * 0.5), c: C[Math.floor(Math.random() * C.length)] }); }
+    for (let i = live.length - 1; i >= 0; i--) {
+      const f = live[i]; f.y += dt * 34; f.x += f.vx * dt; f.z += f.vz * dt;
+      kit.particles.emit({ x: f.x, y: f.y, z: f.z, vy: -2, life: 0.4, size: 0.5, grow: -0.6, r: 2, g: 1.4, b: 0.7, a: 0.8, drag: 0.5 });
+      if (f.y < f.top) continue;
+      live.splice(i, 1);
+      for (let k = 0; k < 56; k++) { const a = Math.random() * 6.28, q = Math.acos(Math.random() * 2 - 1), v = 12 + Math.random() * 4; kit.particles.emit({ x: f.x, y: f.y, z: f.z, vx: Math.sin(q) * Math.cos(a) * v, vy: Math.cos(q) * v, vz: Math.sin(q) * Math.sin(a) * v, life: 1.2 + Math.random() * 0.8, size: 1.0, grow: -0.35, r: f.c[0], g: f.c[1], b: f.c[2], a: 0.95, drag: 1.3, gr: 3 }); }
+    }
+  });
+}

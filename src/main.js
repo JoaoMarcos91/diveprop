@@ -19,6 +19,9 @@ import { TouchControls } from './touch.js';
 import { Cloud } from './cloud.js';
 import { t, setLang, resolveLang } from './i18n.js';
 import { SCENES } from './scenes/index.js';
+import { weatherOf, Fall } from './weather.js';
+import { Career } from './career.js';
+import { SKINS, dailyText } from './progress.js';
 
 const MODES = ['acro', 'angle', 'horizon', 'easy'];
 const MODE_LABEL = { acro: 'ACRO', angle: 'ANGLE', horizon: 'HORIZON', easy: 'FÁCIL' };
@@ -40,6 +43,7 @@ class Game {
     this.stats = { frameMs: 0, physMs: 0, steps: 0 };
     this.nav = null;   // próximo objetivo (portão, carro…) para a seta do OSD
     this.wet = false;  // drone dentro d'água
+    this.daily = null; // desafio do dia em andamento
     /** Quanto da distância `from`→`to` está livre (câmera de terceira pessoa não entra na parede). */
     this.camClear = (from, to) => {
       const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, d = Math.hypot(dx, dy, dz);
@@ -65,6 +69,7 @@ class Game {
     this.audio = new GameAudio(this.settings);
     this.osd = new OSD(document.getElementById('osd'), this.settings);
     this.cloud = new Cloud(this.settings);
+    this.career = new Career(this);
     this.ui = new UI(this);
     this.cloud.onChange(() => this.ui.onCloud());
     this.touch = new TouchControls(this);
@@ -112,19 +117,20 @@ class Game {
 
     const g = this.settings.data.graphics;
     const w = this.settings.data.world;
-    this.world = new RAPIER.World({ x: 0, y: -w.gravity, z: 0 });
+    const W = this.weather = weatherOf(def, this.daily?.def.id === def.id ? this.daily.weather : this.settings.get('game.weather'));
+    this.world = new RAPIER.World({ x: 0, y: -w.gravity * (def.gravity ?? 1), z: 0 });
     this.world.timestep = 1 / w.physicsHz;
     const scene = this.scene = new THREE.Scene();
 
     this.ui.loading(t(def.name), 0.2, t('Céu e iluminação'));
-    const sky = this.sky = await this.lib.loadSky(def.sky);
+    const sky = this.sky = await this.lib.loadSky(W.sky && def.sky !== 'night' ? W.sky : def.sky);
     scene.background = sky.background;
-    scene.backgroundIntensity = sky.exposure;
+    scene.backgroundIntensity = sky.exposure * (W.exposure ?? 1);
     if (sky.env) { scene.environment = sky.env; scene.environmentIntensity = sky.exposure * 0.9; }
     // com PBR o mapa de ambiente já dá a luz difusa do céu; sem ele, a hemisférica faz esse papel
-    this.hemi = new THREE.HemisphereLight(sky.skyColor, sky.groundColor, g.pbr && sky.env ? Math.PI * 0.2 : Math.PI * (def.ambient ?? 1));
+    this.hemi = new THREE.HemisphereLight(sky.skyColor, sky.groundColor, (g.pbr && sky.env ? Math.PI * 0.2 : Math.PI * (def.ambient ?? 1)) * (W.hemi ?? 1));
     scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(sky.sunColor, sky.sunIntensity * (def.sunBoost ?? 1));
+    this.sun = new THREE.DirectionalLight(sky.sunColor, sky.sunIntensity * (def.sunBoost ?? 1) * (W.sun ?? 1));
     this.sunDir = sky.sunDir.clone();
     scene.add(this.sun, this.sun.target);
     const shadows = g.shadows > 0 && def.shadows !== false;
@@ -152,26 +158,39 @@ class Game {
       this.hemi.groundColor.set('#8a6a48');
       this.hemi.intensity = g.pbr ? Math.PI * 0.35 : Math.PI * (def.ambient ?? 0.9);
     }
-    this.fogLinear = sky.fogColor.clone();
-    this.fogDisplay = displayColor(sky.fogColor, 1);
+    this.fogLinear = sky.fogColor.clone().multiplyScalar(W.exposure ?? 1);
+    if (def.fogColor && W.id === 'normal') this.fogLinear.set(def.fogColor);
+    if (W.haze) scene.background = this.fogLinear.clone(); // neblina fechada: o céu some junto
+    this.fogDisplay = displayColor(this.fogLinear, 1);
     scene.fog = new THREE.Fog(this.fogDisplay.clone(), 50, 400);
 
     this.ui.loading(t(def.name), 0.35, t('Construindo o cenário'));
     await new Promise(r => setTimeout(r, 20));
-    const kit = this.kit = new Kit({ scene, world: this.world, lib: this.lib, settings: this.settings, seed: def.seed || 7, skyColor: sky.fogColor.clone().lerp(sky.skyColor, 0.5).multiplyScalar(0.85) });
+    const kit = this.kit = new Kit({ scene, world: this.world, lib: this.lib, settings: this.settings, seed: def.seed || 7, cover: W.cover, alias: W.alias, wx: W.id, skyColor: sky.fogColor.clone().lerp(sky.skyColor, 0.5).multiplyScalar(0.85) });
     const info = this.info = def.build(kit, this.settings, THREE) || {};
     kit.flush();
+    this.fall = W.fall ? new Fall(kit, W.fall, { night: def.sky === 'night' }) : null;
+    this.lamp = null;
+    if (W.light || info.headlight) { // farol do drone
+      this.lamp = new THREE.SpotLight('#fff1d6', 26, 75, 0.62, 0.65, 0.9);
+      scene.add(this.lamp, this.lamp.target);
+    }
+    this.flashT = 6; this.flashK = 0; this.hemiBase = this.hemi.intensity;
+    if (W.fall === 'rain') kit.sounds.push({ pos: this.camera.position, kind: 'noise', level: 0.34, freq: 3200, range: 60 });
+    if (W.id === 'snow') kit.sounds.push({ pos: this.camera.position, kind: 'noise', level: 0.12, freq: 500, range: 60 });
     this.ui.loading(t(def.name), 0.55, t('Texturas ({n} colisores)', { n: kit.colliderCount }));
     await this.lib.ready(p => this.ui.loading(t(def.name), 0.55 + p * 0.35, t('Texturas')));
 
     // drone
-    this.drone = new Drone(this.world, this.settings, info.spawn);
+    this.drone = new Drone(this.world, this.settings, info.spawn, def.gravity ?? 1);
+    this.drone.windBoost = W.wind || 0;
     this.pilotPos = info.pilot || info.spawn.pos.clone();
-    this.model = createDroneModel(this.settings.get('drone.armLength'));
+    this.model = createDroneModel(this.settings.get('drone.armLength'), this.skin());
     this.modelArm = this.settings.get('drone.armLength');
     scene.add(this.model);
     this.rig.reset();
     this.world.step(); // inicializa broadphase
+    this.career.onScene();
 
     this.ui.loading(t(def.name), 0.95, t('Compilando shaders'));
     this.updateFog();
@@ -182,6 +201,7 @@ class Game {
     this.lapInfo = null;
     this.nav = null;
     this.wet = false;
+    this.chaseScore = 0;
     this.audio.setSources(kit.sounds);
     this.r.resetDynamic();
   }
@@ -204,6 +224,7 @@ class Game {
     this.ui.hide();
     this.state = 'flying';
     this.osd.flash(t(this.sceneDef.name), 2.5, '#ffe27a');
+    if (this.daily?.def.id === this.sceneDef.id) this.osd.flash(`${t('Desafio do dia')}: ${dailyText(this.daily)}`, 7, '#7dff7a');
     this.armHint = 1.5; // dica de armar repete enquanto o drone não for armado pela 1ª vez
     const sug = this.sceneDef.suggestDrone;
     if (sug && this.settings.get('drone.preset') !== sug) this.ui.toast(t('Dica: este cenário foi feito para o {drone} (Configurações → Física → Preset de drone)', { drone: this.sceneDef.suggestLabel }), 6000);
@@ -329,6 +350,21 @@ class Game {
     // throttle do teclado/toque fica onde estava: de volta ao zero, senão não dá para armar
     this.input.resetThrottle();
     this.info.onRespawn?.();
+    this.career.onReset();
+    this.chaseScore = 0;
+  }
+
+  /** Pintura escolhida (só as já liberadas pelo nível valem). */
+  skin() { return SKINS[this.settings.data.game.pilot.skin] || SKINS[0]; }
+
+  refreshModel() {
+    if (!this.scene || !this.model) return;
+    this.scene.remove(this.model);
+    disposeDroneModel(this.model);
+    this.model = createDroneModel(this.settings.get('drone.armLength'), this.skin());
+    this.modelArm = this.settings.get('drone.armLength');
+    this.scene.add(this.model);
+    this.syncModel();
   }
 
   toMainMenu() {
@@ -352,15 +388,9 @@ class Game {
     if (!this.drone) return;
     if (path.startsWith('drone') || path.startsWith('world') || path === '*') {
       this.drone.refreshParams();
-      this.world.gravity = { x: 0, y: -this.settings.get('world.gravity'), z: 0 };
+      this.world.gravity = { x: 0, y: -this.drone.gravity, z: 0 };
       this.world.timestep = 1 / this.settings.get('world.physicsHz');
-      if (Math.abs(this.modelArm - this.settings.get('drone.armLength')) > 1e-4) {
-        this.scene.remove(this.model);
-        disposeDroneModel(this.model);
-        this.model = createDroneModel(this.settings.get('drone.armLength'));
-        this.modelArm = this.settings.get('drone.armLength');
-        this.scene.add(this.model);
-      }
+      if (Math.abs(this.modelArm - this.settings.get('drone.armLength')) > 1e-4) this.refreshModel();
     }
     if (path.startsWith('graphics') || path === '*') this.updateFog();
   }
@@ -369,8 +399,11 @@ class Game {
     const g = this.settings.data.graphics;
     const f = this.scene.fog;
     if (this.sceneDef?.fog === false) { f.near = 1e5; f.far = 2e5; return; }
-    f.near = g.fog ? g.viewDistance * 0.3 : 1e5;
-    f.far = g.fog ? g.viewDistance * 1.15 : 2e5;
+    const W = this.weather || {}, k = W.fog ?? 1;
+    if (W.haze) { [f.near, f.far] = W.haze; return; }
+    const on = g.fog || k < 1;
+    f.near = on ? g.viewDistance * 0.3 * k * k : 1e5;
+    f.far = on ? g.viewDistance * 1.15 * k : 2e5;
   }
 
   syncModel() {
@@ -461,7 +494,8 @@ class Game {
     this.onCamera?.(this.camera); // canal de testes: câmera livre
     animateDroneModel(this.model, drone.motor, dt);
     if (this.state !== 'paused') this.kit.update(dt, this.camera.position);
-    this.kit.cull(this.camera.position, this.settings.data.graphics.viewDistance);
+    this.kit.cull(this.camera.position, Math.min(this.settings.data.graphics.viewDistance, this.weather.haze ? this.weather.haze[1] : Infinity));
+    this.updateWeather(dt);
     this.updateSun();
     this.audio.update(drone, this.state !== 'flying', this.camera);
     this.haptics.update(dt, drone, this.state === 'flying');
@@ -490,7 +524,7 @@ class Game {
       drone: (this.state === 'flying') ? drone : null,
       fps: this.fps, renderScale: this.r.scale, sticks, throttle: sticks.throttle,
       speed: drone.speed(), alt: pos.y - this.kit.heightAt(pos.x, pos.z) - 0.05,
-      signal: this.signal, lap: this.lapInfo, turtle: drone.turtle, nav: this.navInfo(),
+      signal: this.signal, lap: this.lapInfo, hud: this.career.hud(), turtle: drone.turtle, nav: this.navInfo(),
     });
     this.stats.osdMs = performance.now() - to;
     this.r.dynamicResolution(dt);
@@ -600,11 +634,22 @@ class Game {
       drone.crashTime += dt;
       if (this.settings.get('world.crashMode') === 'reset' && drone.crashTime > 1.3) this.respawn();
     }
+    this.career.update(dt, drone, pos);
+    if (!drone.crashed && this.info.lava?.(pos) && this.settings.get('world.crashMode') !== 'none') this.burn(drone, pos);
     // queda para fora do mapa
     if (pos.y < -50) this.respawn();
 
     if (this.info.update && this.settings.data.game.goals !== false) this.lapInfo = this.info.update(dt, drone, pos, this) || null;
     else { this.lapInfo = null; this.nav = null; }
+  }
+
+  /** Encostou na lava: queima na hora. */
+  burn(drone, pos) {
+    drone.crash(20);
+    this.audio.splash(1);
+    this.haptics.crash();
+    for (let i = 0; i < 40; i++) { const a = Math.random() * 6.28, v = 1 + Math.random() * 4; this.kit.particles.emit({ x: pos.x, y: pos.y, z: pos.z, vx: Math.cos(a) * v, vy: 2 + Math.random() * 6, vz: Math.sin(a) * v, life: 0.7 + Math.random() * 0.8, size: 0.4, grow: 0.8, r: i % 3 ? 2.6 : 0.3, g: i % 3 ? 1 : 0.28, b: 0.2, a: 0.8, drag: 1, gr: 3 }); }
+    this.osd.flash(t('VIROU CHURRASCO! {btn} para resetar', { btn: this.actionLabel('reset', 'R') }), 3, '#ff8a3c');
   }
 
   /** Cair na água: motores morrem, o drone boia devagar e o vídeo some até o reset. */
@@ -629,6 +674,34 @@ class Game {
     drone.body.setLinvel({ x: v.x * k, y: v.y * k + up * (1 - k), z: v.z * k }, true);
     const w = drone.body.angvel();
     drone.body.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true);
+  }
+
+  /** Chuva/neve em volta da câmera, farol do drone e relâmpagos. */
+  updateWeather(dt) {
+    const cam = this.camera;
+    if (this.fall && this.state !== 'paused') {
+      if ((this.roofT = (this.roofT ?? 0) - dt) <= 0) {
+        this.roofT = 0.25;
+        const p = cam.position;
+        this.roofed = !!this.world.castRay(new RAPIER.Ray({ x: p.x, y: p.y + 0.3, z: p.z }, { x: 0, y: 1, z: 0 }), 45, true, undefined, undefined, undefined, this.drone?.body);
+      }
+      this.fall.update(dt, cam.position, this.roofed);
+    }
+    if (this.lamp) {
+      const q = this.model.quaternion, fwd = _nav.set(0, 0, -1).applyQuaternion(this.state === 'menu' ? cam.quaternion : q);
+      if (this.state === 'menu') this.lamp.position.copy(cam.position); else this.lamp.position.copy(this.model.position).addScaledVector(fwd, 0.15);
+      // aponta para onde a câmera inclinada olha
+      this.lamp.target.position.copy(this.lamp.position).addScaledVector(this.settings.data.camera.mode === 'fpv' && this.state !== 'menu' ? _nav.set(0, 0, -1).applyQuaternion(cam.quaternion) : fwd, 10);
+      this.lamp.target.updateMatrixWorld();
+    }
+    if (this.weather.id === 'rain') {
+      if ((this.flashT -= dt) < 0) { this.flashT = 9 + Math.random() * 16; this.flashK = 1; this.thunder = 0.5 + Math.random() * 2.5; }
+      this.flashK = Math.max(0, this.flashK - dt * 3.2);
+      const k = this.flashK > 0 ? this.flashK * (0.55 + 0.45 * Math.sin(this.flashK * 26)) : 0;
+      this.hemi.intensity = this.hemiBase * (1 + k * 3.4);
+      this.scene.backgroundIntensity = this.sky.exposure * (this.weather.exposure ?? 1) * (1 + k * 1.6);
+      if (this.thunder != null && (this.thunder -= dt) <= 0) { this.thunder = null; if (this.state === 'flying' && this.settings.data.audio.scene !== false) this.audio.crash(9, 190, 2.6); }
+    }
   }
 
   updateSun() {

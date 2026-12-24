@@ -7,6 +7,8 @@ import { estimateTopSpeed, tuneTopSpeed, thrustToWeight, hoverThrottle } from '.
 import { t, getLang, LANGS } from './i18n.js';
 import { cloudMessage } from './cloud.js';
 import { isTouchDevice } from './touch.js';
+import { WEATHERS, allowsWeather } from './weather.js';
+import { SKINS, STARS, daily, dailyText, fmtNum, levelOf, medals, totals } from './progress.js';
 
 const ACTION_NAMES = {
   arm: 'Armar / desarmar', reset: 'Resetar drone', camera: 'Trocar câmera', mode: 'Modo de voo', pause: 'Pausa / menu',
@@ -51,10 +53,12 @@ export class UI {
         if (text) { text.hidden = !text.hidden; help.setAttribute('aria-expanded', String(!text.hidden)); }
         return;
       }
-      const el = e.target.closest('[data-act],[data-scene],[data-tab]');
+      const el = e.target.closest('[data-act],[data-scene],[data-tab],[data-weather],[data-skin]');
       if (!el) return;
       this.game.audio.ensure();
-      if (el.dataset.scene) return this.game.startScene(el.dataset.scene);
+      if (el.dataset.scene) { this.game.daily = null; return this.game.startScene(el.dataset.scene); }
+      if (el.dataset.weather) { this.settings.set('game.weather', el.dataset.weather, { silent: true }); return this.renderScenes(); }
+      if (el.dataset.skin) { this.settings.set('game.pilot', { ...this.settings.data.game.pilot, skin: Number(el.dataset.skin) }, { silent: true }); this.game.refreshModel(); return this.renderCareer(); }
       if (el.dataset.tab) { this.tab = el.dataset.tab; return this.renderSettings(); }
       this.action(el.dataset.act);
     });
@@ -96,6 +100,8 @@ export class UI {
         <div class="brand"><h1>Dive<span>Prop</span></h1><p>${te('Simulador de drone FPV · física realista')}</p></div>
         <div class="menu-list">
           <button data-act="fly" class="primary">${te('Voar')}</button>
+          <button data-act="daily" class="daily" data-daily></button>
+          <button data-act="career" class="career-btn" data-career-btn></button>
           <button data-act="settings">${te('Configurações')}</button>
           <button data-act="help">${te('Controles')}</button>
           <button data-act="account" data-account-btn hidden></button>
@@ -104,11 +110,12 @@ export class UI {
         <div class="menu-foot"><button data-act="share" class="small">${te('Compartilhar com amigos')}</button><button data-act="lang" class="small" lang="${other}">${esc(LANGS[other])}</button><a href="https://github.com/JoaoMarcos91/diveprop" target="_blank" rel="noopener">${te('Grátis e de código aberto · GitHub')}</a></div>
       </div>
       <div class="screen" id="scr-scenes">
-        <h2>${te('Escolha o cenário')}</h2>
+        <div class="scenes-head"><h2>${te('Escolha o cenário')}</h2><button data-act="random" class="small">🎲 ${te('Surpresa')}</button></div>
+        <div class="weather-row" role="group" aria-label="${te('Clima e horário')}">${Object.entries(WEATHERS).map(([id, w]) => `<button data-weather="${id}"><i>${w.icon}</i>${te(w.label)}</button>`).join('')}</div>
         <div class="cards">${SCENES.map(s => `
           <button class="card" data-scene="${s.id}">
-            <div class="card-art art-${s.id}"><img src="${import.meta.env.BASE_URL}assets/thumbs/${s.id}.jpg" alt="" loading="lazy" onerror="this.remove()"></div>
-            <div class="card-body"><h3>${te(s.name)}</h3><p>${te(s.desc)}</p><span class="tag">${te(s.tag)}</span></div>
+            <div class="card-art art-${s.id}"><img src="${import.meta.env.BASE_URL}assets/thumbs/${s.id}.jpg" alt="" loading="lazy" onerror="this.remove()">${s.isNew ? `<b class="new">${te('NOVO')}</b>` : ''}</div>
+            <div class="card-body"><h3>${te(s.name)}</h3><p>${te(s.desc)}</p><span class="tag">${te(s.tag)}</span><div class="goals" data-goals="${s.id}"></div></div>
           </button>`).join('')}
         </div>
         <div class="bar"><button data-act="back">${te('Voltar')}</button></div>
@@ -124,7 +131,13 @@ export class UI {
           <button data-act="help">${te('Controles')}</button>
           <button data-act="mainmenu">${te('Menu principal')}</button>
         </div>
+        <div data-pause-goals></div>
         <div class="pad-status" data-pad></div>
+      </div>
+      <div class="screen" id="scr-career">
+        <h2>${te('Carreira')}</h2>
+        <div data-career></div>
+        <div class="bar"><button data-act="back" class="primary">${te('Voltar')}</button></div>
       </div>
       <div class="screen wide" id="scr-settings">
         <div class="settings-head"><h2>${te('Configurações')}</h2><div class="tabs">${SCHEMA.map(tb => `<button data-tab="${tb.id}">${te(tb.tab)}</button>`).join('')}</div></div>
@@ -186,6 +199,14 @@ export class UI {
     switch (act) {
       case 'fly': this.show('scenes'); break;
       case 'settings': this.show('settings'); break;
+      case 'career': this.show('career'); break;
+      case 'daily': g.daily = daily(); g.startScene(g.daily.def.id); break;
+      case 'random': {
+        const list = SCENES.filter(s => s.id !== g.sceneDef?.id), s = list[Math.floor(Math.random() * list.length)], w = Object.keys(WEATHERS);
+        this.settings.set('game.weather', w[Math.floor(Math.random() * w.length)], { silent: true });
+        g.daily = null; g.startScene(s.id);
+        break;
+      }
       case 'help': this.show('help'); break;
       case 'share': this.share(); break;
       case 'account': this.show('account'); break;
@@ -211,6 +232,10 @@ export class UI {
     for (const s of this.root.querySelectorAll('.screen')) s.classList.toggle('active', s.id === 'scr-' + name);
     if (name === 'settings') this.renderSettings();
     if (name === 'account') this.renderAccount();
+    if (name === 'scenes') this.renderScenes();
+    if (name === 'career') this.renderCareer();
+    if (name === 'main') this.renderMain();
+    if (name === 'pause') this.root.querySelector('[data-pause-goals]').innerHTML = this.goalsTable(this.game.sceneDef);
     this.updatePadStatus();
     this.updateAccountButton();
     this.updateVRButton();
@@ -218,6 +243,41 @@ export class UI {
       const first = this.root.querySelector(`#scr-${name} .primary, #scr-${name} button`);
       first?.focus({ preventScroll: true });
     });
+  }
+
+  // ------------------------------------------------------------------ carreira
+  renderMain() {
+    const L = levelOf(this.settings.data.game.pilot.xp || 0), d = daily(), done = this.game.career?.dailyDone(), w = WEATHERS[d.weather];
+    this.root.querySelector('[data-career-btn]').innerHTML = `${te('Carreira')}<small>${te('Nível {n} · {title}', { n: L.n, title: t(L.title) })}</small><i class="xp"><i style="width:${Math.round(L.k * 100)}%"></i></i>`;
+    this.root.querySelector('[data-daily]').innerHTML = `${done ? '✅' : '🎯'} ${te('Desafio do dia')}<small>${te(d.def.name)} · ${w.icon} ${te(w.label)}<br>${esc(dailyText(d))} · +${d.xp} XP</small>`;
+  }
+
+  renderScenes() {
+    const cur = this.settings.get('game.weather');
+    for (const b of this.root.querySelectorAll('[data-weather]')) b.classList.toggle('on', b.dataset.weather === cur);
+    for (const s of SCENES) {
+      const m = medals(this.settings, s), stars = m[0].value;
+      this.root.querySelector(`[data-goals="${s.id}"]`).innerHTML = `<span class="st">★ ${stars}/${STARS}</span>${m.map(x => `<i class="m${x.tier}" title="${te(x.label)}"></i>`).join('')}`;
+      this.root.querySelector(`[data-scene="${s.id}"]`).classList.toggle('no-weather', cur !== 'normal' && !allowsWeather(s));
+    }
+  }
+
+  /** Tabela das três medalhas de um cenário: o que você tem e o que falta para a próxima. */
+  goalsTable(def) {
+    return `<table class="goals-table">${medals(this.settings, def).map(m => `<tr><td><i class="m${m.tier}"></i>${te(m.label)}</td><td>${esc(m.show(m.value))}</td><td>${m.tier < 3 ? te('próxima: {v}', { v: m.show(m.goals[m.tier]) }) : te('ouro!')}</td></tr>`).join('')}</table>`;
+  }
+
+  renderCareer() {
+    const p = this.settings.data.game.pilot, L = levelOf(p.xp || 0), T = totals(this.settings), seq = p.daily?.streak || 0;
+    this.root.querySelector('[data-career]').innerHTML = `
+      <div class="pilot"><b>${te('Nível {n}', { n: L.n })}</b><span>${te(L.title)}</span><i class="xp"><i style="width:${Math.round(L.k * 100)}%"></i></i><small>${fmtNum(p.xp || 0)} / ${fmtNum(L.to)} XP</small></div>
+      <div class="stats"><div><b>${T.stars}</b><small>${te('de {n} estrelas', { n: T.starsMax })}</small></div><div><b>${T.medals}</b><small>${te('de {n} medalhas', { n: T.medalsMax })}</small></div><div><b>${T.gold}</b><small>${te('de ouro')}</small></div><div><b>${seq}</b><small>${te('desafios seguidos')}</small></div></div>
+      <h3>${te('Pintura do drone')}</h3>
+      <div class="skins">${SKINS.map((s, i) => { const ok = L.n >= s.lvl; return `<button data-skin="${i}" ${ok ? '' : 'disabled'} class="${p.skin === i ? 'on' : ''}"><i style="background:linear-gradient(135deg, ${s.frame} 0 34%, ${s.bell} 34% 58%, ${s.batt} 58% 80%, ${s.prop} 80%)"></i>${te(s.name)}<small>${ok ? '' : '🔒 ' + te('Nível {n}', { n: s.lvl })}</small></button>`; }).join('')}</div>
+      <h3>${te('Como ganhar pontos')}</h3>
+      <ul class="how"><li>${t('<b>Manobras:</b> roll, flip, power loop, split-S, dive, rasante, passar por vãos e janelas. Emende uma na outra: cada manobra aumenta o multiplicador. Bateu, perdeu o combo.')}</li>
+      <li>${t('<b>Estrelas:</b> 10 escondidas em cada cenário. O facho de luz mostra onde estão. Pegue todas no mesmo voo para marcar tempo.')}</li>
+      <li>${t('<b>Medalhas:</b> três por cenário — estrelas, combo e volta, dive ou perseguição.')}</li></ul>`;
   }
 
   /** Compartilhar o site: menu do sistema no celular, senão copia o link. */

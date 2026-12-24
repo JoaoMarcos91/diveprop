@@ -50,10 +50,13 @@ function cellVoltage(soc) {
 }
 
 export class Drone {
-  constructor(world, settings, spawn) {
+  get gravity() { return this.settings.data.world.gravity * this.gScale; }
+
+  constructor(world, settings, spawn, gScale = 1) {
     this.world = world;
     this.settings = settings;
     this.spawn = spawn; // { pos: Vector3, yaw }
+    this.gScale = gScale; // Lua: 1/6 da gravidade configurada
     this.motor = [0, 0, 0, 0];   // estado de rotação (0..1)
     this.motorCmd = [0, 0, 0, 0];
     this.thrusts = [0, 0, 0, 0];
@@ -317,7 +320,7 @@ export class Drone {
         // sem mexer o stick, desvira rolando para a direita; o empurrão diminui conforme levanta
         const still = Math.hypot(sticks.roll, sticks.pitch) < 0.2;
         const dir = still ? m.x : (sticks.roll * m.x - sticks.pitch * m.z);
-        const need = Math.sqrt(p.mass * w.gravity / (2 * thrustMax(p) * 0.6)); // rotação que sustenta o peso com 2 motores
+        const need = Math.sqrt(p.mass * this.gravity / (2 * thrustMax(p) * 0.6)); // rotação que sustenta o peso com 2 motores
         // gira a no máximo ~6 rad/s: com força total ele dava a volta e caía de cabeça de novo
         const brake = THREE.MathUtils.clamp(1 - Math.hypot(gyro.x, gyro.z) / 6, 0, 1);
         cmd = Math.min(1, Math.max(0, dir) * need * 1.05 * Math.sqrt(brake));
@@ -417,7 +420,7 @@ export class Drone {
   /** Depois do world.step(): detecta impactos comparando com a velocidade prevista. */
   afterStep(h) {
     const p = this.p;
-    const g = this.settings.data.world.gravity;
+    const g = this.gravity;
     const lv = this.body.linvel();
     const pred = this.preVelCopy;
     const ex = pred.x + this.lastForce.x / p.mass * h;
@@ -435,7 +438,7 @@ export class Drone {
   /** Posição do throttle que sustenta o drone parado (Acro/Angle). */
   hoverThrottle() {
     const idle = this.settings.data.fc.motorIdle;
-    return THREE.MathUtils.clamp((Math.sqrt(this.p.mass * this.settings.data.world.gravity / (4 * thrustMax(this.p))) - idle) / (1 - idle), 0, 0.9);
+    return THREE.MathUtils.clamp((Math.sqrt(this.p.mass * this.gravity / (4 * thrustMax(this.p))) - idle) / (1 - idle), 0, 0.9);
   }
 
   holdAltitude(h, sticks, vy) {
@@ -450,18 +453,19 @@ export class Drone {
     const down = Math.min(4, 0.6 + this.groundDist * 0.9);
     const want = c > 0 ? c * 6 : c * down;
     const err = want - vy;
-    this.hoverI = THREE.MathUtils.clamp(this.hoverI + err * h * 0.9, -0.6 * w.gravity, 1.2 * w.gravity);
-    const acc = THREE.MathUtils.clamp(err * 5, -0.7 * w.gravity, 1.4 * w.gravity) + this.hoverI;
+    this.hoverI = THREE.MathUtils.clamp(this.hoverI + err * h * 0.9, -0.6 * this.gravity, 1.2 * this.gravity);
+    const acc = THREE.MathUtils.clamp(err * 5, -0.7 * this.gravity, 1.4 * this.gravity) + this.hoverI;
     const tilt = Math.max(0.55, _up.y);
-    return THREE.MathUtils.clamp(p.mass * (w.gravity + acc) / (4 * thrustMax(p) * tilt), 0.002, 0.95);
+    return THREE.MathUtils.clamp(p.mass * (this.gravity + acc) / (4 * thrustMax(p) * tilt), 0.002, 0.95);
   }
 
   updateWind(dt, time) {
     const w = this.settings.data.world;
     const dir = w.windDir * DEG;
-    const base = _v.set(Math.sin(dir), 0, Math.cos(dir)).multiplyScalar(-w.windSpeed);
+    const ws = w.windSpeed ? w.windSpeed + (this.windBoost || 0) : 0; // chuva e neve ventam mais
+    const base = _v.set(Math.sin(dir), 0, Math.cos(dir)).multiplyScalar(-ws);
     const k = 1 - Math.exp(-dt * 0.8);
-    const g = w.gustStrength * (w.windSpeed + 1);
+    const g = w.gustStrength * (ws + 1);
     this.gust.x += ((Math.random() - 0.5) * 2 * g - this.gust.x) * k;
     this.gust.y += ((Math.random() - 0.5) * 0.6 * g - this.gust.y) * k;
     this.gust.z += ((Math.random() - 0.5) * 2 * g - this.gust.z) * k;

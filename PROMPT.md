@@ -94,7 +94,14 @@ Simular um quadricóptero em X com passo fixo (padrão 500 Hz, configurável):
 11. **Cânion** — desfiladeiro de rocha vermelha com arcos, agulhas de pedra e rio, vila de faroeste e trem a vapor cruzando duas pontes de madeira.
 12. **Pista de Drift** — autódromo com três carros de drift em fila, fumaça, arquibancadas cheias, boxes e passarela.
 
-Todos têm vida própria (`movers.js`, `vehicles.js`, `life.js`): carros, barcos, trem, pessoas, animais. Em nove deles há um alvo para perseguir, com pontos e recorde (`chase.js`).
+13. **Parque de Diversões** — montanha-russa com dois loops, roda-gigante, torre de queda, barco viking, carrossel, circo com argola de fogo; à noite tudo acende.
+14. **Castelo do Dragão** — castelo no morro com fosso, torre oca de 70 m, salão nobre, vila, aqueduto, trabucos e um dragão que cospe fogo.
+15. **Ilha dos Dinossauros** — vulcão oco com lava e túneis, T-Rex atrás de um jipe, braquiossauros, pirâmide com corredores.
+16. **Base Lunar** — gravidade 1/6, cúpulas, tubos, foguete, radiotelescópio, rovers e disco voador.
+
+Carreira: manobras com combo (`tricks.js`), 10 estrelas por cenário, medalhas, nível e desafio do dia (`career.js`, `progress.js`). Clima em todos os mapas abertos (`weather.js`).
+
+Todos têm vida própria (`movers.js`, `vehicles.js`, `life.js`): carros, barcos, trem, pessoas, animais. Em treze deles há um alvo para perseguir, com pontos e recorde (`chase.js`).
 
 Cada cenário: céu HDRI próprio (sol calculado a partir do pixel mais brilhante do HDRI para alinhar sombras), neblina casando com o horizonte, ponto de spawn e posição do piloto.
 
@@ -116,7 +123,7 @@ Som de motor sintetizado (WebAudio) ligado ao rpm.
 
 ## Critérios de aceite
 
-- `npm run dev`: menu abre, os 12 cenários carregam sem erros no console.
+- `npm run dev`: menu abre, os 16 cenários carregam sem erros no console.
 - Drone arma, decola, faz flips/rolls em Acro; Angle mode nivela sozinho.
 - Mudar qualquer parâmetro de física/rate/câmera tem efeito imediato.
 - Num notebook antigo com vídeo integrado, ≥ 45 FPS na maior parte do tempo no preset Médio.

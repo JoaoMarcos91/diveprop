@@ -1,6 +1,8 @@
 // Canal de testes (só em `npm run dev` com ?dev na URL): manda erros, FPS e screenshots
 // para o servidor do Vite e recebe comandos. Usado para verificar o jogo num navegador real.
 import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
+const W0 = (game, p) => game.world.intersectionWithShape(p, { x: 0, y: 0, z: 0, w: 1 }, new RAPIER.Ball(0.5));
 
 const PAGE = Math.random().toString(36).slice(2, 7); // identifica a aba nos relatórios
 const post = (body) => fetch('/__devreport', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page: PAGE, ...body }) }).catch(() => {});
@@ -125,6 +127,33 @@ export function startDev(game) {
         break;
       }
       case 'parts': { const P = game.kit._particles, by = {}; for (let i = 0; i < (P?.n || 0); i++) { const q = P.p[i], k = Math.round(game.camera.position.distanceTo(q) / 40) * 40; by[k] = (by[k] || 0) + 1; } log('parts', { n: P?.n, max: P?.max, porDistancia: by }); break; }
+      case 'starfind': { // procura bons lugares para as estrelas: alcançáveis voando, cercados de coisas ou bem no alto
+        const inn = !!game.sceneDef.indoor, s = inn ? 0.7 : 2.2, R = cmd.r || (inn ? 14 : 125), top = cmd.top || (inn ? 7 : 95), c = game.info.spawn.pos, W = game.world, H = game.kit.heightAt;
+        const n = Math.ceil(R / s), m = Math.ceil(top / s), N = 2 * n + 1, id = (i, j, k) => ((i + n) * N + (k + n)) * m + j, seen = new Uint8Array(N * N * m), q = [];
+        const cx = cmd.cx ?? c.x, cz = cmd.cz ?? c.z, base = Math.min(c.y, 0) - (cmd.down || 4), P = (i, j, k) => ({ x: cx + i * s, y: base + j * s, z: cz + k * s });
+        const cast = (p, d, l) => W.castRay(new RAPIER.Ray(p, d), l, true)?.timeOfImpact ?? Infinity, NB = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]];
+        const si = Math.round((c.x - cx) / s), sk = Math.round((c.z - cz) / s), sj = Math.ceil((c.y + 2 - base) / s); q.push([si, sj, sk]); seen[id(si, sj, sk)] = 1;
+        const DIR = []; for (let i = 0; i < 22; i++) { const y = 1 - 2 * (i + 0.5) / 22, r = Math.sqrt(1 - y * y), a = i * 2.39996; DIR.push({ x: Math.cos(a) * r, y, z: Math.sin(a) * r }); }
+        const cand = [], t0 = performance.now(); let t1 = t0;
+        for (let h = 0; h < q.length; h++) {
+          const [i, j, k] = q[h], p = P(i, j, k);
+          if ((h & 255) === 0 && performance.now() - t1 > 60) { await new Promise(r => setTimeout(r)); t1 = performance.now(); if (t1 - t0 > (cmd.ms || 25000)) break; }
+          for (const [a, b, c2] of NB) { const i2 = i + a, j2 = j + b, k2 = k + c2; if (Math.abs(i2) > n || Math.abs(k2) > n || j2 < 0 || j2 >= m) continue; const d = id(i2, j2, k2); if (seen[d]) continue; if (cast(p, { x: a, y: b, z: c2 }, s + 0.35) < s + 0.35) continue; seen[d] = 1; q.push([i2, j2, k2]); }
+          const wy = game.kit.waterAt(p.x, p.z, p.y); if (wy != null && p.y < wy + 1) continue;
+          let near = Infinity, enc = 0, up = 0; const L = inn ? 3 : 9;
+          for (const d of DIR) { const t = cast(p, d, L); near = Math.min(near, t); if (t < L) { const w = 1 - t / L; if (d.y > -0.35) enc += w; if (d.y > 0.5) up += w; } }
+          if (near < (inn ? 0.42 : 1.05) || p.y < H(p.x, p.z) + (inn ? 0.5 : 1)) continue;
+          const alt = p.y - H(p.x, p.z), below = cast(p, { x: 0, y: -1, z: 0 }, 5), high = !inn && below < 4.5 && alt > 16 ? 2.5 + Math.min(4, alt / 18) : 0;
+          const sc = enc + up * 0.8 + high + Math.min(1.2, alt / 25); if (sc > 2.2) cand.push([sc, p, high > 0]);
+        }
+        cand.sort((a, b) => b[0] - a[0]);
+        const out = []; for (let gap = inn ? 4.5 : 30; out.length < 10 && gap > 1.5; gap *= 0.85) for (const [sc, p, hi] of cand) { if (out.length >= 10) break; if (out.some(o => Math.hypot(o.x - p.x, (o.y - p.y) * 1.3, o.z - p.z) < gap) || (hi && out.filter(o => o.hi).length >= 3)) continue; out.push({ ...p, hi, sc }); }
+        log('starfind', { scene: game.sceneDef.id, visited: q.length, cand: cand.length, ms: Math.round(performance.now() - t0), spots: out.map(o => [o.x, o.y, o.z].map(v => Math.round(v * 10) / 10)), sc: out.map(o => +o.sc.toFixed(1)) });
+        break;
+      }
+      case 'starcheck': { const c = game.career; log('starcheck', { scene: game.sceneDef.id, n: c.spots.length, pos: c.spots.map(p => [p.x, p.y, p.z].map(v => Math.round(v * 10) / 10).join('/')).join(' '), blocked: c.spots.filter(p => W0(game, p)).length }); break; }
+      case 'career': { const c = game.career, T = c.tricks; log('career', { label: cmd.label, chain: T.chain.join(','), sum: T.sum, mult: T.mult, total: T.total, last: T.last?.text, count: T.count, stars: c.flight.stars.size, spots: c.spots?.length, alt: +game.drone.position(new THREE.Vector3()).y.toFixed(1), crashed: game.drone.crashed, pilot: JSON.stringify(c.pilot).slice(0, 300) }); break; }
+      case 'pilot': game.settings.set('game.pilot', { ...game.settings.data.game.pilot, ...cmd.value }, { silent: true }); break;
       case 'sounds': log('sounds', { ctx: game.audio.ctx?.state, on: game.settings.get('audio.scene'), list: (game.audio.nodes || []).map(n => ({ kind: n.s.kind, gain: +n.out.gain.value.toFixed(3), level: +(n.s.level ?? 1).toFixed(2), pan: +(n.pan?.pan.value ?? 0).toFixed(2), d: Math.round(game.camera.position.distanceTo(n.s.pos)) })) }); break;
       case 'sticks': game.input.override = cmd.sticks; break;
       case 'key': (document.activeElement || document.body).dispatchEvent(new KeyboardEvent(cmd.down === false ? 'keyup' : 'keydown', { code: cmd.code, bubbles: true, cancelable: true })); break;

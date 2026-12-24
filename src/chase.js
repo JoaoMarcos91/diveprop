@@ -36,6 +36,7 @@ export function chase(settings, { key, targets, name = tk('CARRO'), near = 5, mi
         st.lost += dt;
         if (st.lost > 2 || drone.crashed) finish(game);
       }
+      game.chaseScore = st.score;
       const rec = st.best ? t('  · RECORDE {p}', { p: st.best }) : '';
       return st.on ? t('PERSEGUIÇÃO {p}  ×{m} · {d} m', { p: Math.round(st.score), m: mult, d: Math.round(bd) }) + rec
         : t('SIGA: {name} · {d} m', { name: t(name), d: Math.round(bd) }) + rec;

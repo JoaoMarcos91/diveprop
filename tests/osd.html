@@ -22,6 +22,6 @@ for (let i = 0; i < (vr ? 2 : 1); i++) {
 const osd = new OSD(document.getElementById('osd'), settings);
 osd.setVR(vr, scale, shift);
 const drone = { armed: true, crashed: false, flightTime: 83, voltage: 24.1, mAhUsed: 312, current: 21, p: { cells: 6 } };
-setInterval(() => osd.draw({ drone, sticks: { throttle: 0.4, yaw: 0, pitch: 0.2, roll: -0.1 }, fps: 60, renderScale: 0.85, turtle: false, lap: 'VOLTA 1  0:21.40  · PORTÃO 3/10', signal: 0.9, throttle: 0.4, speed: 18, alt: 12.3 }), 100);
+setInterval(() => osd.draw({ drone, sticks: { throttle: 0.4, yaw: 0, pitch: 0.2, roll: -0.1 }, fps: 60, renderScale: 0.85, turtle: false, lap: 'VOLTA 1  0:21.40  · PORTÃO 3/10', signal: 0.9, throttle: 0.4, speed: 18, alt: 12.3, hud: { name: 'POWER LOOP  +412', sum: '1.240  ×5', k: 0.7, stars: '★ 3/10' } }), 100);
 osd.flash('ARMADO', 30, '#7dff7a');
 </script></body></html>

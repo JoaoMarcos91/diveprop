@@ -1,18 +1,18 @@
 // Modelo visual do drone (aparece na câmera em terceira pessoa / linha de visada).
 import * as THREE from 'three';
 
-export function createDroneModel(armLength) {
+export function createDroneModel(armLength, skin = {}) {
   const g = new THREE.Group();
   const s = armLength / 0.11; // escala relativa a um 5"
-  const carbon = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: 0.45, metalness: 0.3 });
+  const carbon = new THREE.MeshStandardMaterial({ color: skin.frame || 0x1a1a1c, roughness: 0.45, metalness: 0.3 });
   const motorMat = new THREE.MeshStandardMaterial({ color: 0x8a8f99, roughness: 0.3, metalness: 0.9 });
-  const bellMat = new THREE.MeshStandardMaterial({ color: 0xd2321e, roughness: 0.35, metalness: 0.6 });
-  const battMat = new THREE.MeshStandardMaterial({ color: 0x2b6fd6, roughness: 0.6 });
+  const bellMat = new THREE.MeshStandardMaterial({ color: skin.bell || 0xd2321e, ...(skin.glow ? { emissive: skin.bell, emissiveIntensity: 0.9 } : {}), roughness: 0.35, metalness: 0.6 });
+  const battMat = new THREE.MeshStandardMaterial({ color: skin.batt || 0x2b6fd6, ...(skin.glow ? { emissive: skin.batt, emissiveIntensity: 0.45 } : {}), roughness: 0.6 });
   const strapMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
   const camMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.5, metalness: 0.2 });
   const lensMat = new THREE.MeshStandardMaterial({ color: 0x0a0a20, roughness: 0.05, metalness: 0.8 });
-  const propMat = new THREE.MeshStandardMaterial({ color: 0xf0f0f0, roughness: 0.4, transparent: true, opacity: 0.9 });
-  const discMat = new THREE.MeshBasicMaterial({ color: 0xdddddd, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
+  const propMat = new THREE.MeshStandardMaterial({ color: skin.prop || 0xf0f0f0, roughness: 0.4, transparent: true, opacity: 0.9 });
+  const discMat = new THREE.MeshBasicMaterial({ color: skin.prop || 0xdddddd, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
 
   // Placa central
   const plate = new THREE.Mesh(new THREE.BoxGeometry(0.05 * s, 0.006 * s, 0.11 * s), carbon);

@@ -158,6 +158,18 @@ export class GameAudio {
     }
   }
 
+  /** Notinhas de recompensa (estrela, medalha, nível). */
+  chime(big = true, up = 1) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    (big ? [880, 1108.7, 1318.5, 1760] : [880, 1318.5]).forEach((f, i) => {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain(), at = t + i * 0.07;
+      o.type = 'triangle'; o.frequency.value = f * up;
+      g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.16, at + 0.01); g.gain.exponentialRampToValueAtTime(0.001, at + 0.4);
+      o.connect(g).connect(this.master); o.start(at); o.stop(at + 0.45);
+    });
+  }
+
   /** Queda na água: chiado grave que abre e some. */
   splash(k = 1) { this.crash(8 + k * 6, 700, 0.8); }
 

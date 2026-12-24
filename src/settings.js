@@ -136,7 +136,9 @@ export const DEFAULTS = {
     dynamicRes: true, targetFps: 50, fpsCap: 0, showFps: true, fog: true,
   },
   audio: { volume: 0.5, motor: true, wind: true, scene: true },
-  game: { osd: true, showSticks: true, goals: true, scene: 'fields', bestLaps: {}, bestChase: {}, lang: 'auto' },
+  game: { osd: true, showSticks: true, goals: true, scene: 'fields', bestLaps: {}, bestChase: {}, lang: 'auto',
+    tricks: true, starsOn: true, weather: 'normal',
+    pilot: { xp: 0, stars: {}, combos: {}, dives: {}, tours: {}, skin: 0, daily: null } }, // carreira (ver progress.js)
   presets: [], // presets do jogador: [{ name, savedAt, data: { drone, battery, rates, fc, camera } }]
 };
 
@@ -344,6 +346,8 @@ export const SCHEMA = [
       { path: 'game.osd', label: 'OSD (informações na tela)', type: 'toggle' },
       { path: 'game.showSticks', label: 'Mostrar posição dos sticks', type: 'toggle' },
       { path: 'game.goals', label: 'Objetivos na tela (portões, perseguição, seta)', type: 'toggle' },
+      { path: 'game.tricks', label: 'Manobras com pontos e combos', type: 'toggle' },
+      { path: 'game.starsOn', label: 'Estrelas escondidas nos cenários', type: 'toggle' },
     ] },
     { title: 'Dados', custom: 'dataTools' },
   ] },
@@ -486,9 +490,9 @@ export class Settings {
   }
 
   resetAll() {
-    const { bestLaps, bestChase } = this.data.game, { presets } = this.data;
+    const { bestLaps, bestChase, pilot } = this.data.game, { presets } = this.data;
     this.data = structuredClone(DEFAULTS);
-    Object.assign(this.data.game, { bestLaps, bestChase });
+    Object.assign(this.data.game, { bestLaps, bestChase, pilot });
     this.data.presets = presets;
     this.save();
     for (const fn of this.listeners) fn('*', null);
