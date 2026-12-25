@@ -20,6 +20,8 @@ rádio FPV de verdade ou com os sticks na tela do celular. 100% gratuito, sem in
 > Mode 2 controls: left stick throttle/yaw, right stick pitch/roll · **R1/RB** arm ·
 > **△/Y** reset · **□/X** camera · **L1/LB** flight mode (start in Easy) · hold **✕/A** for
 > turtle mode. Keyboard: W/S throttle, A/D yaw, arrows pitch/roll, Space to arm.
+>
+> Open source under the [MIT license](LICENSE).
 
 ![Ilha dos Dinossauros](docs/dino.jpg)
 
@@ -263,6 +265,7 @@ PROMPT.md          a especificação usada para construir o jogo + a decisão ap
 
 ## Créditos e licenças
 
+- Código do DiveProp: licença [MIT](LICENSE).
 - Texturas e céus HDRI: [Poly Haven](https://polyhaven.com), licença **CC0** (domínio
   público).
 - [Three.js](https://threejs.org) (MIT), [Rapier](https://rapier.rs) (Apache-2.0),
